@@ -4,6 +4,8 @@
 
 Vercel은 기존 앱의 테스트용 웹 버전입니다. [기능·제한·배포 절차](docs/VERCEL_WEB.md)를 참고하세요. 실제 GPS·카메라·iOS 검증과 스토어 출시는 별도입니다.
 
+2026-12-01 승인 후 게시한 [최신 Vercel Preview](https://mungcation-test-f4khjhbye-kangtaehans-projects.vercel.app)는 Ready 확인을 마쳤습니다. 기존 Vercel 인증 보호를 유지하므로 로그인 후 열어야 할 수 있습니다. 검토 브랜치는 `codex/mvp-review-20261201`이며 main 자동 병합은 하지 않았습니다.
+
 MVP 보완: 선택 생년월일·만 나이, 산책 조끼·벽 액자, 몽촌토성역 주변/삼척시 탐험 배지와 도감을 연결했습니다. **마이 → 탐험 도감**에서 공개 동반 규정과 획득 조건을 확인할 수 있습니다. [실행 기록](docs/MVP_IMPLEMENTATION.md), [탐험 자료·제약](docs/EXPLORATION.md), [최신 검사 상태](docs/PROGRESS.md)를 확인하세요. 실제 GPS·사진·잠금 화면과 iOS는 기기 검증이 필요합니다.
 
 기존 픽셀 강아지 방과 UI를 유지하면서 실제 산책·사진·장소 검색·보상·꾸미기·기록과 백업을 연결했습니다. 버전은 `0.4.0+4`이며 Android 실행 프로젝트도 포함합니다.

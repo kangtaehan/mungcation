@@ -9,6 +9,11 @@
 - 기본 `main.dart` 웹 release **빌드 성공(157초)**. 출력 39개에서 알려진 키·비공개 파일 0건. 최종 소스 69개 일치 검사 후 격리 실제 Chrome **18개 화면/상태**, JS 예외 0을 확인했다. 새 브라우저 등록/입력 오류·홈·상점·기록·탐험·주변 목록/지도·오류/빈 화면·넓은 화면 포함. QA 프로필/좌표만 사용했으며 실제 GPS/사진/보상 검증이 아니다. `artifacts/review-ui/after/verification.json`, `review-web-build.log`.
 - 실제 Vercel 업로드 manifest **86개 전부 공개 필수 소스**, 누락/추가 비공개 파일 0건. Git 후보 301개 및 초기 staged 126개에서 알려진 키/비공개 파일 0건. 키·사진·GPS 원본·APK·로컬 QA 자료의 제외 규칙을 보완했다. 검토용 QA 화면 3개만 `docs/images/`에 복사했다. 개인 자료 삭제·초기화 없음.
 - 이번에는 새 Android APK를 빌드하지 않았다. 직전 단계의 APK/에뮬레이터 결과는 이전 소스의 검증으로 구분한다. 최신 공통 Dart 변경은 전체 자동 테스트와 웹 release/렌더링 검증을 마쳤으며 실기기·iOS·스크린리더는 여전히 미완료다. 기존 transitive CupertinoIcons 글꼴 경고는 빌드에 남아 있고, 앱의 명시적 Material 아이콘/확인한 화면에서는 누락을 발견하지 않았다.
+- **Git 게시 완료:** `codex/mvp-review-20261201`, 소스 커밋 `8c42e8ec9c0f1783b273d384999513f6b52f7a28`. 최종 staged 130개에서 비공개/알려진 인증값 0건을 확인한 뒤 정상 push했고 원격 SHA 일치를 확인했다. 누적 미커밋 구현·테스트·CI·문서를 검증된 스냅샷으로 보존했다. main 변경·강제 push 없음. [검토 브랜치](https://github.com/kangtaehan/mungcation/tree/codex/mvp-review-20261201).
+- **Vercel 게시 완료:** 기존 `mungcation-test`의 **Preview / Ready**, 원격 빌드 3분18초(Flutter Web 컴파일 96.6초), 출력 39개 키/비공개 파일 0건. [최신 앱 확인](https://mungcation-test-f4khjhbye-kangtaehans-projects.vercel.app), [배포 검사](https://vercel.com/kangtaehans-projects/mungcation-test/7z1MPBG6MAnApX4V8hcJK2EHsuhB). production·보호 설정·Git 자동 배포 설정은 변경하지 않았다.
+- 인증된 Vercel CLI로 `/`, `/shop`, `/main.dart.js`, `/assets/assets/data/pet_places.json` **모두 HTTP 200**을 확인했다. 메인·SPA 경로의 앱 로더를 확인했고, 원격 장소 자료는 저장소 원본과 바이트 단위로 일치한다. 응답에서 알려진 키 일치 0건. 응답/인증 헤더·비밀값은 공개 저장소나 로그 출력에 포함하지 않는다. 로컬 `review-remote-verification.json`, `review-vercel-{deploy,inspect,build-remote}.log`.
+- 보호된 Preview는 브라우저에서 Vercel 로그인이 필요할 수 있다. 실제 Safari/iPhone은 검증하지 않았다. GitHub 연결 도구의 Draft PR 생성은 `403 Resource not accessible by integration`으로 실패했다. 코드는 Git CLI로 정상 업로드됐으며 PR/원격 CI 성공으로 표시하지 않는다. 필요 시 위 브랜치에서 main 대상 PR을 수동으로 열 수 있다. 자동 병합/스토어 배포 없음.
+- 스토어 preflight는 통과했으나 임시 Bundle ID와 개인정보 처리방침 운영자 연락처/공개 URL 확정 경고가 남아 있다. 사용자의 출시 정책 결정을 임의로 채우지 않았다. 게시 결과를 기록하는 후속 문서 커밋은 앱 코드에 영향을 주지 않으므로 동일 Preview를 유지한다.
 
 ## 남은 UI 개선 후속 작업 — 2026-11-30
 

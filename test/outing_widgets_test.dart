@@ -101,13 +101,19 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    final beforeFavorites = List.of(maps.queries);
     await tester.tap(find.text('즐겨찾기'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, '카페'));
     await tester.pumpAndSettle();
     expect(find.text('내 카페'), findsOneWidget);
     expect(find.text('내 공원'), findsNothing);
-    expect(maps.queries, isEmpty);
+    expect(
+      maps.queries,
+      beforeFavorites,
+      reason: 'Favorites perform no additional query',
+    );
     await tester.pumpWidget(const SizedBox());
     session.dispose();
     app.dispose();

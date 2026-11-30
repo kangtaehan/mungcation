@@ -1,0 +1,121 @@
+name: Mobile CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Format, analyze, test and debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install Flutter 3.41.9
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.9'
+          channel: stable
+          cache: true
+
+      - name: Prepare diagnostic directory
+        run: mkdir -p artifacts/ci
+
+      - name: Restore dependencies
+        run: |
+          set -o pipefail
+          flutter pub get 2>&1 | tee artifacts/ci/pub-get.log
+
+      - name: Check Dart formatting
+        run: |
+          set -o pipefail
+          dart format --output=none --set-exit-if-changed . 2>&1 | tee artifacts/ci/format.log
+
+      - name: Analyze Flutter code
+        run: |
+          set -o pipefail
+          flutter analyze 2>&1 | tee artifacts/ci/analyze.log
+
+      - name: Run unit and widget tests
+        run: |
+          set -o pipefail
+          flutter test --concurrency=1 --reporter expanded --coverage 2>&1 | tee artifacts/ci/flutter-test.log
+
+      - name: Test mobile build configuration
+        run: |
+          set -o pipefail
+          python3 tool/test_build_release.py 2>&1 | tee artifacts/ci/build-config-test.log
+
+      - name: Build Android debug APK
+        env:
+          # PR code never receives repository credentials, including same-repo PRs.
+          VWORLD_API_KEY: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.VWORLD_API_KEY || '' }}
+        run: |
+          set -o pipefail
+          if [[ -n "$VWORLD_API_KEY" ]]; then
+            python3 tool/build_release.py apk 2>&1 | tee artifacts/ci/build-apk.log
+          else
+            echo "::notice::CI-only debug APK uses the public development map fallback; this is not a store release."
+            flutter build apk --debug 2>&1 | tee artifacts/ci/build-apk.log
+          fi
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mungcation-debug-apk-${{ github.run_number }}
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload diagnostics even when checks fail
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mungcation-ci-diagnostics-${{ github.run_number }}
+          path: |
+            artifacts/ci/
+            coverage/lcov.info
+            build/app/reports/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Summarize CI results
+        if: always()
+        env:
+          CI_JOB_STATUS: ${{ job.status }}
+        run: |
+          {
+            echo '## Mobile CI'
+            echo "Result: $CI_JOB_STATUS"
+            echo ''
+            echo 'Flutter 3.41.9 / Java 17'
+            echo ''
+            echo 'Open the failed step above for its error and stack trace.'
+            echo 'Download mungcation-ci-diagnostics-${{ github.run_number }} for stage logs, coverage and available Android reports.'
+            echo 'A successful build provides mungcation-debug-apk-${{ github.run_number }}. Artifacts are retained for 14 days.'
+            echo 'No store deployment or automatic merge is performed.'
+          } >> "$GITHUB_STEP_SUMMARY"

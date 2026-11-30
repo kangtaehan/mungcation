@@ -51,6 +51,13 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            // Opt-in side-by-side emulator build; preserve an existing app's
+            // data when its debug signing certificate differs from this SDK.
+            if (providers.gradleProperty("mungcationEmulator").orNull == "true") {
+                applicationIdSuffix = ".emulator"
+            }
+        }
         release {
             // Release output must use a real upload key from Codemagic variables
             // or an ignored local android/key.properties file.

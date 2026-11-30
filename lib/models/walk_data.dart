@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'pet_admission.dart';
+import 'route_safety_evidence.dart';
 
 class GeoSample {
   final double latitude, longitude, accuracy;
@@ -88,6 +89,8 @@ class Visit {
 
 class WalkRecord {
   final String id;
+  final String petName, photo;
+  final bool photoPending;
   final DateTime startedAt, endedAt;
   final int seconds, points, xp;
   final List<GeoSample> samples;
@@ -99,13 +102,52 @@ class WalkRecord {
     required this.seconds,
     required this.points,
     required this.xp,
+    this.petName = '',
+    this.photo = '',
+    this.photoPending = false,
     required List<GeoSample> samples,
     required List<Visit> visits,
   }) : samples = List.unmodifiable(samples),
        visits = List.unmodifiable(visits);
   double get meters => trackDistance(samples);
+  String get memoryCaption {
+    final day = endedAt.toLocal();
+    return '${day.year}년 ${day.month}월 ${day.day}일, ${petName.isEmpty ? '강아지' : petName}와 함께 산책했어요.';
+  }
+
+  PlaceInfo? get memoryPlace {
+    final location = samples.lastOrNull;
+    if (photo.isEmpty || location == null || !location.valid || location.mocked)
+      return null;
+    return PlaceInfo(
+      id: 'memory:$id',
+      name: '${petName.isEmpty ? '강아지' : petName}와의 산책 추억',
+      address: '산책 경로의 마지막 기록 지점 · 촬영 위치 인증이 아니에요.',
+      category: 'memory',
+      location: location,
+      fetchedAt: endedAt,
+      source: '내 기기에 저장한 산책 추억',
+    );
+  }
+
+  WalkRecord copyWith({String? photo, bool? photoPending}) => WalkRecord(
+    id: id,
+    startedAt: startedAt,
+    endedAt: endedAt,
+    seconds: seconds,
+    points: points,
+    xp: xp,
+    samples: samples,
+    visits: visits,
+    petName: petName,
+    photo: photo ?? this.photo,
+    photoPending: photoPending ?? this.photoPending,
+  );
   Map<String, dynamic> toJson() => {
     'id': id,
+    'petName': petName,
+    'photo': photo,
+    'photoPending': photoPending,
     'start': startedAt.toIso8601String(),
     'end': endedAt.toIso8601String(),
     'seconds': seconds,
@@ -116,6 +158,9 @@ class WalkRecord {
   };
   factory WalkRecord.fromJson(Map<String, dynamic> j) => WalkRecord(
     id: j['id'] as String,
+    petName: j['petName'] as String? ?? '',
+    photo: j['photo'] as String? ?? '',
+    photoPending: j['photoPending'] == true,
     startedAt: DateTime.parse(j['start'] as String),
     endedAt: DateTime.parse(j['end'] as String),
     seconds: j['seconds'] as int,
@@ -186,7 +231,10 @@ class PlaceInfo {
     this.url = '',
     this.source = 'Apple 지도',
   });
-  bool get rewardEligible => category == 'park';
+  bool get rewardEligible =>
+      category == 'park' &&
+      !(admission?.hasEvidence == true &&
+          admission?.status == PetAdmissionStatus.notAllowed);
   bool get hasPublicParkLocation =>
       category == 'park' &&
       id.startsWith('kr-park-') &&
@@ -296,6 +344,8 @@ class WalkingRoute {
   final double meters, seconds;
   final List<GeoSample> samples;
   final List<String> instructions;
+  final RouteSafetyEvidence? safety;
+  final bool safetyPreferred;
   WalkingRoute(
     this.name,
     this.meters,
@@ -303,6 +353,8 @@ class WalkingRoute {
     this.samples,
     this.instructions, {
     this.source = 'Apple 지도',
+    this.safety,
+    this.safetyPreferred = false,
   });
   factory WalkingRoute.fromJson(Map<String, dynamic> j) => WalkingRoute(
     j['name'] as String,

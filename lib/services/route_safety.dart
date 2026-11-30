@@ -18,7 +18,7 @@ class RouteSafetyReport {
   });
 
   String get label => switch (level) {
-    RouteSafetyLevel.preferred => '안전 정보가 많은 경로',
+    RouteSafetyLevel.preferred => '보행 정보 우선 후보',
     RouteSafetyLevel.moderate => '보행 적합 정보 있음',
     RouteSafetyLevel.caution => '주의 구간 가능성',
     RouteSafetyLevel.unknown => '안전 정보 부족',
@@ -45,6 +45,20 @@ RouteSafetyReport assessWalkingRoute(WalkingRoute route) {
       .map((value) => value.toLowerCase())
       .where((value) => value.trim().isNotEmpty)
       .toList();
+  final evidence = route.safety;
+  if (evidence?.complete == true &&
+      !directions.any((d) => _forbiddenWords.any(d.contains))) {
+    return RouteSafetyReport(
+      score: 80,
+      knownFraction: evidence!.fraction,
+      level: RouteSafetyLevel.preferred,
+      reasons: [
+        'OSM에 연결된 보행로와 횡단 정보가 경로 전체에 있어요.',
+        '조회 ${evidence.retrievedAt.toLocal().toIso8601String().split('T').first} · 현장 확인일이 아니에요.',
+        '공사·조명·날씨·통행 가능 여부와 반려견 출입 규정은 현장에서 확인해 주세요.',
+      ],
+    );
+  }
   if (directions.isEmpty) {
     return const RouteSafetyReport(
       score: 50,

@@ -34,10 +34,32 @@ def build_command(target, define_file):
     return ['flutter', 'build', *TARGETS[target], f'--dart-define-from-file={define_file}']
 
 
+def execute_build(target, key, project_root, flutter):
+    # Only the public map credential is compiled into the app. Server-side
+    # data-import credentials in the local config must not enter this file.
+    with tempfile.TemporaryDirectory(prefix='mungcation-build-') as folder:
+        defines = Path(folder) / 'app_keys.json'
+        defines.write_text(json.dumps({'VWORLD_API_KEY': key}), encoding='utf-8')
+        command = build_command(target, str(defines))
+        command[0] = flutter
+        # Gradle's Windows wrapper echoes all command arguments when DEBUG is
+        # inherited, including encoded Dart defines. Never enable that echo.
+        environment = dict(os.environ)
+        environment.pop('DEBUG', None)
+        # Windows PowerShell 5 treats native stderr warnings as terminating
+        # errors under ErrorActionPreference=Stop. Keep all Flutter diagnostics
+        # visible on stdout and use the actual process exit code for success.
+        return subprocess.run(
+            command, cwd=project_root, check=False, stderr=subprocess.STDOUT,
+            env=environment,
+        ).returncode
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('target', choices=TARGETS)
     parser.add_argument('--keys-file', default=str(ROOT / 'config/app_keys.json'))
+    parser.add_argument('--project-dir', type=Path, default=ROOT, help='Build an existing isolated project copy')
     parser.add_argument('--check', action='store_true', help='Validate the key configuration without building')
     args = parser.parse_args()
     try:
@@ -50,13 +72,9 @@ def main():
     flutter = shutil.which('flutter')
     if not flutter:
         parser.error('Flutter SDK was not found on PATH.')
-    # The file is temporary and its contents are never logged or committed.
-    with tempfile.TemporaryDirectory(prefix='mungcation-build-') as folder:
-        defines = Path(folder) / 'app_keys.json'
-        defines.write_text(json.dumps({'VWORLD_API_KEY': key}), encoding='utf-8')
-        command = build_command(args.target, str(defines))
-        command[0] = flutter
-        return subprocess.run(command, cwd=ROOT, check=False).returncode
+    if not (args.project_dir / 'pubspec.yaml').is_file():
+        parser.error('The project directory must contain pubspec.yaml.')
+    return execute_build(args.target, key, args.project_dir.resolve(), flutter)
 
 
 if __name__ == '__main__':

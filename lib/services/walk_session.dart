@@ -1,6 +1,8 @@
 import 'dart:async';
+import '../core/walk_rules.dart';
 import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import '../models/walk_data.dart';
 import 'app_controller.dart';
 import 'location_source.dart';
@@ -86,8 +88,9 @@ class WalkSession extends ChangeNotifier with WidgetsBindingObserver {
     try {
       final fix = await source.prepare(background: app.data.backgroundLocation);
       if (_disposed) return false;
+      _validateInitialFix(fix);
       _draft = WalkDraft(
-        id: 'walk-${now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(1 << 32)}',
+        id: 'walk-${now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(0x100000000)}',
         startedAt: now(),
         seconds: 0,
         samples: [],
@@ -108,6 +111,10 @@ class WalkSession extends ChangeNotifier with WidgetsBindingObserver {
       _begin(fix);
       return true;
     } catch (e) {
+      assert(() {
+        debugPrint('Walk start failed: ${e.runtimeType}');
+        return true;
+      }());
       _clock.stop();
       _timer?.cancel();
       await _subscription?.cancel();
@@ -116,6 +123,14 @@ class WalkSession extends ChangeNotifier with WidgetsBindingObserver {
       error = _message(e);
       changed();
       return false;
+    }
+  }
+
+  void _validateInitialFix(GeoSample fix) {
+    if (!fix.valid ||
+        fix.mocked ||
+        now().difference(fix.time).abs() > WalkRules.maximumFixAge) {
+      throw const LocationFailure('최신 실제 위치를 받지 못했어요. GPS를 확인한 뒤 다시 시작해 주세요.');
     }
   }
 
@@ -141,7 +156,8 @@ class WalkSession extends ChangeNotifier with WidgetsBindingObserver {
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       changed();
       if (_lastCheckpoint == null ||
-          now().difference(_lastCheckpoint!).inSeconds >= 10)
+          now().difference(_lastCheckpoint!).inSeconds >=
+              WalkRules.checkpointSeconds)
         unawaited(checkpoint());
     });
     changed();
@@ -155,6 +171,7 @@ class WalkSession extends ChangeNotifier with WidgetsBindingObserver {
     try {
       final fix = await source.prepare(background: app.data.backgroundLocation);
       if (_disposed) return;
+      _validateInitialFix(fix);
       _break = true;
       _begin(fix);
     } catch (e) {
@@ -208,8 +225,8 @@ class WalkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (status != WalkStatus.recording) return false;
     if (!fix.valid ||
         fix.mocked ||
-        fix.accuracy > 35 ||
-        now().difference(fix.time).abs() > const Duration(seconds: 20)) {
+        fix.accuracy > WalkRules.maximumAccuracy ||
+        now().difference(fix.time).abs() > WalkRules.maximumFixAge) {
       _dwell.clear();
       _lastVisitFix = null;
       error = '정확한 실제 위치를 기다리고 있어요. 모의 위치·오차가 큰 위치는 기록하지 않아요.';
@@ -221,22 +238,28 @@ class WalkSession extends ChangeNotifier with WidgetsBindingObserver {
       final dt = fix.time.difference(previous.time).inMilliseconds / 1000;
       if (dt <= 0) return false;
       final distance = distanceBetween(previous, fix);
-      if (dt <= 90 && distance / dt > 4.5) {
+      if (dt <= WalkRules.segmentGapSeconds &&
+          distance / dt > WalkRules.maximumSpeed) {
         _dwell.clear();
         _lastVisitFix = null;
         error = '큰 위치 변화가 감지되어 해당 지점은 제외했어요.';
         changed();
         return false;
       }
-      if (dt <= 90 &&
-          distance < math.max(5, (fix.accuracy + previous.accuracy) * .35)) {
+      if (dt <= WalkRules.segmentGapSeconds &&
+          distance <
+              math.max(
+                WalkRules.minimumMovement,
+                (fix.accuracy + previous.accuracy) *
+                    WalkRules.jitterAccuracyFactor,
+              )) {
         current = fix;
         error = null;
         _evaluateVisits(fix);
         changed();
         return false;
       }
-      if (dt > 90) _break = true;
+      if (dt > WalkRules.segmentGapSeconds) _break = true;
     }
     final sample = _break ? fix.withBreak() : fix;
     _samples.add(sample);
@@ -249,22 +272,29 @@ class WalkSession extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _evaluateVisits(GeoSample fix) {
-    if (fix.accuracy > 20) {
+    if (fix.accuracy > WalkRules.visitAccuracy) {
       _dwell.clear();
       _lastVisitFix = null;
       return;
     }
     if (_lastVisitFix != null &&
-        fix.time.difference(_lastVisitFix!).inSeconds > 25)
+        fix.time.difference(_lastVisitFix!).inSeconds >
+            WalkRules.visitGapSeconds)
       _dwell.clear();
     _lastVisitFix = fix.time;
-    for (final place in places.where((p) => p.rewardEligible)) {
+    final candidates = {
+      for (final p in places.where((p) => p.rewardEligible)) p.id: p,
+      for (final target in app.explorationCatalog.targets)
+        target.place.id: target.place,
+    };
+    for (final place in candidates.values) {
       if (_visits.any((v) => v.id == place.id) ||
           app.data.rewardedPlaces[place.id] == RewardPolicy.day(now()))
         continue;
-      if (distanceBetween(fix, place.location) + fix.accuracy <= 60) {
+      if (distanceBetween(fix, place.location) + fix.accuracy <=
+          WalkRules.visitRadius) {
         final since = _dwell.putIfAbsent(place.id, () => fix.time);
-        if (fix.time.difference(since) >= const Duration(seconds: 10))
+        if (fix.time.difference(since) >= WalkRules.visitDwell)
           _visits.add(
             Visit(place.id, place.displayName, fix.time, RewardPolicy.park),
           );
@@ -327,8 +357,9 @@ class WalkSession extends ChangeNotifier with WidgetsBindingObserver {
       : '위치를 가져오지 못했어요. 권한과 네트워크를 확인하고 다시 시도해 주세요.';
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused) {
-      if (!app.data.backgroundLocation) {
+    if (state == AppLifecycleState.paused ||
+        kIsWeb && state == AppLifecycleState.hidden) {
+      if (kIsWeb || !app.data.backgroundLocation) {
         unawaited(pause());
       } else {
         unawaited(checkpoint());

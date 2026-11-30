@@ -16,6 +16,10 @@ WalkingRoute roundTripRoute(WalkingRoute outbound, {WalkingRoute? returning}) {
           ['온 길을 따라 출발 위치로 돌아가세요. 현장 표지와 통행 방향을 확인해 주세요.']),
     ],
     source: back == null ? '${outbound.source} · 같은 길 귀환' : outbound.source,
+    safety: back?.safety == null
+        ? null
+        : outbound.safety?.combine(back!.safety!),
+    safetyPreferred: outbound.safetyPreferred && back?.safetyPreferred == true,
   );
 }
 

@@ -10,8 +10,10 @@ import '../services/nearby_walk_planner.dart';
 import '../services/route_safety.dart';
 import '../services/walk_session.dart';
 import '../services/walk_navigation.dart';
+import '../services/source_link.dart';
 import '../widgets/walk_map.dart';
 import 'history_page.dart';
+import 'walk_history_page.dart';
 import '../widgets/map_explorer_layout.dart';
 
 class WalkingPage extends StatefulWidget {
@@ -41,6 +43,7 @@ class WalkingPageState extends State<WalkingPage> with WidgetsBindingObserver {
   bool discoveredNearby = false;
   String? error;
   String? nearbySummary;
+  String? safetyNotice;
   PlaceInfo? destination;
   GeoSample? nearbyCenter;
   late int nearbyMinutes;
@@ -49,11 +52,26 @@ class WalkingPageState extends State<WalkingPage> with WidgetsBindingObserver {
   GeoSample? routeOrigin;
   bool returningHome = false;
   bool routeIsReturnOnly = false;
-  List<PlaceInfo> get mapPlaces => <String, PlaceInfo>{
-    if (nearbyCenter != null)
-      for (final place in nearbyCandidates) place.id: place,
-    for (final place in places) place.id: place,
-  }.values.where((place) => place.isMapDiscoverable).toList();
+  List<PlaceInfo> get mapPlaces {
+    final center = nearbyCenter ?? widget.session.current;
+    final publicPlaces = <String, PlaceInfo>{
+      if (center != null)
+        for (final target in widget.controller.explorationCatalog.targets)
+          if (distanceBetween(center, target.place.location) <= 8000)
+            target.place.id: target.place,
+      if (nearbyCenter != null)
+        for (final place in nearbyCandidates) place.id: place,
+      for (final place in places) place.id: place,
+    }.values.where((place) => place.isMapDiscoverable).toList();
+    return [
+      ...publicPlaces,
+      for (final record in widget.controller.data.realWalks)
+        if (record.memoryPlace case final place?)
+          if (center == null || distanceBetween(center, place.location) <= 8000)
+            place,
+    ];
+  }
+
   @override
   void initState() {
     super.initState();
@@ -67,12 +85,15 @@ class WalkingPageState extends State<WalkingPage> with WidgetsBindingObserver {
 
   WalkingRoute? get plannedRoute {
     if (routes.isEmpty) return null;
-    if (routeIsReturnOnly) return routes[selectedRoute];
+    return _courseAt(selectedRoute);
+  }
+
+  WalkingRoute _courseAt(int index) {
+    if (routeIsReturnOnly) return routes[index];
     return roundTripRoute(
-      routes[selectedRoute],
+      routes[index],
       returning:
-          returnRoutes.elementAtOrNull(selectedRoute) ??
-          returnRoutes.firstOrNull,
+          returnRoutes.elementAtOrNull(index) ?? returnRoutes.firstOrNull,
     );
   }
 
@@ -102,7 +123,11 @@ class WalkingPageState extends State<WalkingPage> with WidgetsBindingObserver {
             destination == target &&
             request == _request &&
             widget.session.isRecording) {
-          routeTo(target, closeSheet: false, rerouting: true);
+          if (plannedRoute?.safetyPreferred == true) {
+            findSafetyRoute(rerouting: true);
+          } else {
+            routeTo(target, closeSheet: false, rerouting: true);
+          }
         }
       });
     }
@@ -176,6 +201,22 @@ class WalkingPageState extends State<WalkingPage> with WidgetsBindingObserver {
         error = widget.session.error ?? '현재 위치를 확인하지 못했어요.';
       }
     });
+  }
+
+  /// Reuse a selected list without searching again or replacing an active route.
+  void showPlaceList(List<PlaceInfo> results) {
+    _request++;
+    setState(() {
+      places = results.where((p) => p.isMapDiscoverable).toList();
+      nearbyCandidates = [];
+      nearbyCenter = null;
+      discoveredNearby = true;
+      nearbySummary = '동반 장소 목록 ${places.length}곳';
+      loading = false;
+      error = null;
+      centerRequest++;
+    });
+    widget.session.places = places;
   }
 
   Future<void> discoverNearby() async {
@@ -325,6 +366,7 @@ class WalkingPageState extends State<WalkingPage> with WidgetsBindingObserver {
       routes = [];
       returnRoutes = [];
       selectedRoute = 0;
+      safetyNotice = null;
     });
     try {
       final start = widget.session.current!;
@@ -371,6 +413,132 @@ class WalkingPageState extends State<WalkingPage> with WidgetsBindingObserver {
           () =>
               error = '도보 경로를 가져오지 못했어요. 이 지역에서는 제공되지 않거나 네트워크 연결이 필요할 수 있어요.',
         );
+    } finally {
+      if (mounted && request == _request) setState(() => loading = false);
+    }
+  }
+
+  Future<void> findSafetyRoute({bool rerouting = false}) async {
+    final maps = widget.maps;
+    final target = destination;
+    if (loading || target == null || maps is! SafetyRouteProvider) return;
+    final request = ++_request;
+    setState(() {
+      loading = true;
+      safetyNotice = null;
+    });
+    try {
+      var current = widget.session.current;
+      if (current == null ||
+          DateTime.now().difference(current.time).abs() >
+              const Duration(seconds: 30)) {
+        if (!await widget.session.locate())
+          throw StateError('현재 위치를 확인하지 못했어요.');
+        current = widget.session.current;
+      }
+      if (!mounted || request != _request || current == null) return;
+      final home = PlaceInfo(
+        id: 'walk-start',
+        name: '출발 위치',
+        address: '',
+        category: 'start',
+        location: routeOrigin ?? current,
+        fetchedAt: DateTime.now(),
+        source: '기기 위치',
+      );
+      final isReturn = returningHome;
+      final outward = await (maps as SafetyRouteProvider).safetyDirections(
+        current,
+        isReturn ? home : target,
+      );
+      if (!mounted || request != _request) return;
+      final preferred = outward.preferred;
+      if (preferred == null ||
+          preferred.safety?.complete != true ||
+          assessWalkingRoute(preferred).level != RouteSafetyLevel.preferred) {
+        setState(() {
+          safetyNotice = preferred == null
+              ? outward.notice
+              : '경로 안내에 위험 표현이 있어 안전 우선 후보로 추천하지 않아요.';
+          if (rerouting) {
+            routes = [];
+            returnRoutes = [];
+            navigator = null;
+          }
+        });
+        return;
+      }
+      final returning = isReturn
+          ? null
+          : await (maps as SafetyRouteProvider).safetyDirections(
+              target.location,
+              home,
+            );
+      if (!mounted || request != _request) return;
+      final back = returning?.preferred;
+      if (!isReturn &&
+          (back == null ||
+              back.safety?.complete != true ||
+              assessWalkingRoute(back).level != RouteSafetyLevel.preferred)) {
+        setState(() {
+          safetyNotice =
+              '귀환 보행 자료가 부족해 왕복 안전 우선 후보를 제공하지 않아요. ${returning?.notice ?? ''}';
+          if (rerouting) {
+            routes = [];
+            returnRoutes = [];
+            navigator = null;
+          }
+        });
+        return;
+      }
+      setState(() {
+        final fast = outward.fastest;
+        final fastBack = returning?.fastest;
+        bool differs(WalkingRoute a, WalkingRoute b) {
+          if ((a.meters - b.meters).abs() > 1 ||
+              (a.seconds - b.seconds).abs() > 1 ||
+              a.samples.length != b.samples.length)
+            return true;
+          for (var i = 0; i < a.samples.length; i++) {
+            if (a.samples[i].latitude != b.samples[i].latitude ||
+                a.samples[i].longitude != b.samples[i].longitude)
+              return true;
+          }
+          return false;
+        }
+
+        final hasComparison =
+            fast != null &&
+            (isReturn || fastBack != null) &&
+            (differs(fast, preferred) ||
+                (!isReturn &&
+                    fastBack != null &&
+                    back != null &&
+                    differs(fastBack, back)));
+        routes = [preferred, if (hasComparison) fast];
+        returnRoutes = [
+          if (back != null) back,
+          if (hasComparison && fastBack != null) fastBack,
+        ];
+        selectedRoute = 0;
+        routeIsReturnOnly = isReturn;
+        routeOrigin ??= current;
+        safetyNotice = hasComparison
+            ? outward.notice
+            : '${outward.notice}\n현재 자료에서 빠른 경로와 같은 코스예요.';
+        error = null;
+        navigator = WalkNavigator(plannedRoute!, origin: routeOrigin!);
+      });
+    } catch (_) {
+      if (mounted && request == _request)
+        setState(() {
+          safetyNotice = '안전 우선 자료를 확인하지 못했어요. 실제 통행 표지를 확인하고 다시 시도해 주세요.';
+          if (rerouting) {
+            routes = [];
+            returnRoutes = [];
+            navigator = null;
+          }
+        });
     } finally {
       if (mounted && request == _request) setState(() => loading = false);
     }
@@ -484,7 +652,7 @@ class WalkingPageState extends State<WalkingPage> with WidgetsBindingObserver {
       children: [
         ActionChip(
           avatar: const Icon(Icons.near_me_outlined, size: 16),
-          label: const Text('내 주변'),
+          label: const AppChipLabel('내 주변'),
           onPressed: loading
               ? null
               : () {
@@ -493,10 +661,6 @@ class WalkingPageState extends State<WalkingPage> with WidgetsBindingObserver {
                 },
         ),
         const SizedBox(width: 8),
-        const Chip(
-          label: const Text('동반 가게 · 공원'),
-          avatar: Icon(Icons.verified_outlined, size: 16),
-        ),
         for (final entry in const {
           '동반 가능': Icons.pets_outlined,
           '공원': Icons.park_outlined,
@@ -509,7 +673,7 @@ class WalkingPageState extends State<WalkingPage> with WidgetsBindingObserver {
           const SizedBox(width: 8),
           ActionChip(
             avatar: Icon(entry.value, size: 16),
-            label: Text(entry.key),
+            label: AppChipLabel(entry.key),
             onPressed: loading
                 ? null
                 : () async {
@@ -544,13 +708,35 @@ class WalkingPageState extends State<WalkingPage> with WidgetsBindingObserver {
             color: mist,
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Text(
-            places.isEmpty ? '산책 준비' : '${places.length}곳',
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: forest,
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (loading) ...[
+                const SizedBox(
+                  width: 12,
+                  height: 12,
+                  child: CircularProgressIndicator(
+                    key: ValueKey('map-refresh-progress'),
+                    strokeWidth: 2,
+                    color: forest,
+                    semanticsLabel: '지도 정보 업데이트 중',
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                loading
+                    ? '업데이트 중'
+                    : places.isEmpty
+                    ? '산책 준비'
+                    : '${places.length}곳',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: forest,
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -595,8 +781,11 @@ class WalkingPageState extends State<WalkingPage> with WidgetsBindingObserver {
       await Navigator.push(
         context,
         MaterialPageRoute<void>(
-          builder: (_) =>
-              WalkResultPage(record: result, controller: widget.controller),
+          builder: (_) => WalkResultPage(
+            record: result,
+            controller: widget.controller,
+            offerMemoryPhoto: true,
+          ),
         ),
       );
   }
@@ -611,7 +800,10 @@ class WalkingPageState extends State<WalkingPage> with WidgetsBindingObserver {
               walk.status == WalkStatus.locating ||
               walk.status == WalkStatus.saving ||
               finishing,
-          safetyReports = routes.map(assessWalkingRoute).toList(),
+          safetyReports = [
+            for (var i = 0; i < routes.length; i++)
+              assessWalkingRoute(_courseAt(i)),
+          ],
           planned = plannedRoute,
           guidance = planned == null || walk.current == null
               ? null
@@ -641,16 +833,40 @@ class WalkingPageState extends State<WalkingPage> with WidgetsBindingObserver {
           route: planned?.samples ?? const [],
           places: visiblePlaces,
           placeLabels: {
+            for (final record in widget.controller.data.realWalks)
+              if (record.memoryPlace case final place?)
+                place.id: record.memoryCaption,
             if (walk.current case final current?)
               for (final place in visiblePlaces)
-                place.id:
-                    '왕복 약 ${estimatedRoundTripMinutes(current, place).ceil()}분',
+                if (place.category != 'memory')
+                  place.id:
+                      '왕복 약 ${estimatedRoundTripMinutes(current, place).ceil()}분',
+            for (final target in widget.controller.explorationCatalog.targets)
+              target.place.id:
+                  widget.controller.data.exploration.containsKey(target.id)
+                  ? '탐험 배지 획득'
+                  : '미방문 · 탐험 배지 대상',
           },
           centerRequest: centerRequest,
           routeColor: routes.isEmpty
               ? const Color(0xFF28734E)
               : safetyReports[selectedRoute].color,
           onPlace: (id) {
+            final memory = widget.controller.data.realWalks
+                .where((w) => w.memoryPlace?.id == id)
+                .firstOrNull;
+            if (memory != null) {
+              Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => WalkResultPage(
+                    record: memory,
+                    controller: widget.controller,
+                  ),
+                ),
+              );
+              return;
+            }
             final place = visiblePlaces.where((p) => p.id == id).firstOrNull;
             if (place != null) showPlace(place);
           },
@@ -755,7 +971,7 @@ class WalkingPageState extends State<WalkingPage> with WidgetsBindingObserver {
                 children: [
                   for (final minutes in const [30, 45, 60])
                     ChoiceChip(
-                      label: Text('$minutes분 이내'),
+                      label: AppChipLabel('$minutes분 이내'),
                       selected: nearbyMinutes == minutes,
                       onSelected: loading
                           ? null
@@ -807,40 +1023,50 @@ class WalkingPageState extends State<WalkingPage> with WidgetsBindingObserver {
                 ),
               ),
             ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              onPressed: waiting
-                  ? null
-                  : () async {
-                      if (await walk.locate() && mounted) {
-                        setState(() => centerRequest++);
-                      } else if (mounted) {
-                        feedback(context, walk.error ?? '현재 위치를 확인하지 못했어요.');
-                      }
-                    },
-              icon: const Icon(Icons.my_location),
-              label: const Text('현재 위치'),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ActionChip(
+                  avatar: const Icon(Icons.near_me_outlined, size: 18),
+                  label: const AppChipLabel('주변 다시 찾기'),
+                  onPressed: waiting || loading
+                      ? null
+                      : () {
+                          discoveredNearby = false;
+                          discoverNearby();
+                        },
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.history_rounded, size: 18),
+                  label: const AppChipLabel('산책 기록'),
+                  onPressed: () => Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          WalkHistoryPage(controller: widget.controller),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          if (walk.current == null)
-            const Text('지도를 열면 위치 권한을 확인해요. 허용하면 내 주변이 자동으로 표시돼요.'),
-          if (walk.current != null)
-            Text(
-              '마지막 위치 정확도 ±${walk.current!.accuracy.round()}m · ${dateLabel(walk.current!.time)}',
-              style: const TextStyle(fontSize: 12, color: Colors.black54),
-            ),
-          if (loading) const LinearProgressIndicator(),
           if (error != null)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(error!, style: const TextStyle(color: Colors.brown)),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(error!, style: const TextStyle(color: errorTone)),
+              ),
             ),
           if (walk.error != null)
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(walk.error!, style: const TextStyle(color: Colors.brown)),
+                if (walk.error != error)
+                  Text(walk.error!, style: const TextStyle(color: errorTone)),
                 TextButton(
                   onPressed: walk.source.settings,
                   child: const Text('기기 설정 열기'),
@@ -859,6 +1085,7 @@ class WalkingPageState extends State<WalkingPage> with WidgetsBindingObserver {
                     destination = null;
                     routes = [];
                     returnRoutes = [];
+                    safetyNotice = null;
                     loading = false;
                   });
                 },
@@ -934,7 +1161,13 @@ class WalkingPageState extends State<WalkingPage> with WidgetsBindingObserver {
                     RadioListTile<int>(
                       value: i,
                       title: Text(
-                        '${i == 0 ? '가장 빠른 제공 경로' : '대안 경로 $i'} · ${(routes[i].meters / 1000).toStringAsFixed(2)} km',
+                        '${routes[i].safetyPreferred
+                            ? '안전 우선 후보'
+                            : routes[i].safety != null
+                            ? '빠른 보행 경로'
+                            : i == 0
+                            ? '가장 빠른 제공 경로'
+                            : '대안 경로 $i'} · ${(routes[i].meters / 1000).toStringAsFixed(2)} km',
                       ),
                       subtitle: Text(
                         '가는 길 약 ${(routes[i].seconds / 60).ceil()}분 · ${safetyReports[i].label}',
@@ -961,6 +1194,33 @@ class WalkingPageState extends State<WalkingPage> with WidgetsBindingObserver {
               '경로 출처: ${routes[selectedRoute].source}',
               style: const TextStyle(fontSize: 12, color: Colors.black54),
             ),
+          if (routes.isNotEmpty && routes[selectedRoute].safety != null)
+            TextButton(
+              onPressed: () async {
+                try {
+                  await openSourceLink(
+                    'https://www.openstreetmap.org/copyright',
+                  );
+                } catch (_) {
+                  if (context.mounted) feedback(context, '자료 이용 안내를 열지 못했어요.');
+                }
+              },
+              child: const Text('© OpenStreetMap contributors'),
+            ),
+          if (destination != null) ...[
+            OutlinedButton.icon(
+              onPressed: loading || widget.maps is! SafetyRouteProvider
+                  ? null
+                  : findSafetyRoute,
+              icon: const Icon(Icons.shield_outlined),
+              label: const Text('안전 우선 경로 찾기'),
+            ),
+            const Text(
+              '직선 2km 이내 · OSM 보행 정보 기반 · 주변 지도 범위를 외부 서버에 조회해요.',
+              style: TextStyle(fontSize: 12, color: Colors.black54),
+            ),
+            if (safetyNotice != null) Text(safetyNotice!),
+          ],
           if (routes.isNotEmpty)
             TextButton.icon(
               onPressed: () => showDialog<void>(
@@ -970,7 +1230,7 @@ class WalkingPageState extends State<WalkingPage> with WidgetsBindingObserver {
                   return AlertDialog(
                     title: const Text('인도 안전 정보'),
                     content: Text(
-                      '${report.label}\n\n${report.reasons.map((reason) => '• $reason').join('\n')}\n\n미확인은 인도가 없다는 뜻이 아니에요. 주의 표시는 경로 안내의 도로 표현에 따른 참고 정보이며 실제 인도와 현장 안전은 확인되지 않았어요.',
+                      '${report.label}\n\n${report.reasons.map((reason) => '• $reason').join('\n')}\n\n미확인은 인도가 없다는 뜻이 아니에요. 보행 정보가 있더라도 현장 안전 인증이 아니며 실제 표지와 상태를 확인해야 해요.',
                     ),
                     actions: [
                       TextButton(
@@ -987,7 +1247,7 @@ class WalkingPageState extends State<WalkingPage> with WidgetsBindingObserver {
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
             child: Text(
-              '현재 공급자는 실제 인도·횡단보도 데이터를 제공하지 않아요. 안전 우선 경로를 보장하지 않으며 공사·조명·차량 상황을 직접 확인해 주세요.',
+              '일반 도보 경로의 도로명만으로 인도 유무를 판단하지 않아요. 안전 우선은 연결된 OSM 보행 정보가 있는 구간에서만 제공하며 현장 안전을 보장하지 않아요.',
               style: TextStyle(fontSize: 12, color: Colors.black54),
             ),
           ),

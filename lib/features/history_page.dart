@@ -7,14 +7,17 @@ import '../models/walk_data.dart';
 import '../services/app_controller.dart';
 import '../services/walk_session.dart';
 import '../widgets/walk_map.dart';
+import '../widgets/walk_memory_panel.dart';
 
 class WalkResultPage extends StatelessWidget {
   final WalkRecord record;
   final AppController controller;
+  final bool offerMemoryPhoto;
   const WalkResultPage({
     super.key,
     required this.record,
     required this.controller,
+    this.offerMemoryPhoto = false,
   });
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -25,6 +28,12 @@ class WalkResultPage extends StatelessWidget {
         Text(
           dateLabel(record.startedAt),
           style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 12),
+        WalkMemoryPanel(
+          record: record,
+          controller: controller,
+          offerPhoto: offerMemoryPhoto,
         ),
         const SizedBox(height: 12),
         SizedBox(
@@ -57,6 +66,14 @@ class WalkResultPage extends StatelessWidget {
           petName: controller.data.pet?.name ?? '강아지',
         ),
         const SizedBox(height: 16),
+        for (final target in controller.explorationCatalog.targets.where(
+          (t) => controller.data.exploration[t.id]?.walkId == record.id,
+        ))
+          ListTile(
+            leading: const Icon(Icons.workspace_premium),
+            title: Text(target.badge),
+            subtitle: const Text('이 산책에서 획득한 탐험 배지'),
+          ),
         const Text('방문 인증', style: TextStyle(fontWeight: FontWeight.bold)),
         if (record.visits.isEmpty) const Text('보상을 받은 방문 장소가 없어요.'),
         for (final visit in record.visits)
@@ -77,7 +94,7 @@ class WalkResultPage extends StatelessWidget {
             if (!await confirm(
                   context,
                   '기록을 삭제할까요?',
-                  '이 산책의 시간·거리·위치 경로가 기기에서 삭제돼요. 이미 받은 포인트와 경험치, 중복 보상 확인 정보는 유지돼요.',
+                  '이 산책의 시간·거리·위치 경로·추억 사진과 연결된 탐험 배지가 기기에서 삭제돼요. 이미 받은 포인트와 경험치, 중복 보상 확인 정보는 유지돼요.',
                   action: '삭제',
                 ) ||
                 !context.mounted)
@@ -154,7 +171,7 @@ class HistorySection extends StatelessWidget {
                   if (!await confirm(
                         context,
                         '위치 기록을 모두 삭제할까요?',
-                        '저장된 산책 경로·기록과 방문 확인용 장소 식별자를 모두 삭제해요. 포인트·구매·경험치·즐겨찾기와 당일 보상 총량은 유지돼요.',
+                        '저장된 산책 경로·기록·추억 사진, 탐험 배지와 방문 확인용 장소 식별자를 모두 삭제해요. 포인트·구매·경험치·즐겨찾기와 당일 보상 총량은 유지돼요.',
                         action: '모두 삭제',
                       ) ||
                       !context.mounted)

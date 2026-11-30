@@ -80,7 +80,7 @@ void main() {
     await tester.enterText(find.byType(TextField), '강남');
     await tester.tap(find.text('카페'));
     await tester.pumpAndSettle();
-    expect(maps.queries.single, '강남 반려동물 동반 카페');
+    expect(maps.queries, ['반려동물 동반', '강남 반려동물 동반 카페']);
     expect(
       session.places,
       isEmpty,
@@ -91,7 +91,7 @@ void main() {
     await tester.enterText(find.byType(TextField), '');
     await tester.pumpAndSettle();
     expect(find.text('내 공원'), findsOneWidget);
-    expect(maps.queries.length, 1);
+    expect(maps.queries.length, 2);
     await tester.pumpWidget(const SizedBox());
     session.dispose();
     app.dispose();

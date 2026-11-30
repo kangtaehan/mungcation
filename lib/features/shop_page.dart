@@ -3,6 +3,8 @@ import '../core/ui.dart';
 import '../models/catalog.dart';
 import '../services/app_controller.dart';
 import '../widgets/pet_room.dart';
+import '../widgets/cosmetic_preview.dart';
+import '../widgets/adaptive_layout.dart';
 import 'room_editor.dart';
 
 class ShopPage extends StatelessWidget {
@@ -30,77 +32,68 @@ class ShopPage extends StatelessWidget {
           furniture: d.furniture,
         ),
         const SizedBox(height: 12),
-        const Text('모자·리본·선글라스·목걸이를 함께 착용할 수 있어요.'),
+        const Text('모자·리본·선글라스·목걸이·조끼를 함께 착용할 수 있어요.'),
         const SizedBox(height: 12),
-        LayoutBuilder(
-          builder: (context, c) => Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              for (final item in cosmetics)
-                SizedBox(
-                  width: (c.maxWidth - 12) / 2,
-                  child: Card(
-                    color: paper,
-                    elevation: 0,
-                    margin: EdgeInsets.zero,
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        children: [
-                          Text(
-                            item.emoji,
-                            style: const TextStyle(fontSize: 36),
-                          ),
-                          Text(
-                            item.name,
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          Text(
-                            d.owned.contains(item.id)
-                                ? '보유 중'
-                                : '${item.price} P',
-                          ),
-                          const SizedBox(height: 8),
-                          FilledButton.tonal(
-                            onPressed:
-                                controller.busy ||
-                                    (!d.owned.contains(item.id) &&
-                                        d.level < item.minLevel)
-                                ? null
-                                : () => saveAction(context, () async {
-                                    if (d.owned.contains(item.id))
-                                      return controller.toggleEquipment(
-                                        item.id,
-                                      );
-                                    if (d.coins < item.price) {
-                                      feedback(context, '포인트가 부족해요.');
-                                      return false;
-                                    }
-                                    return controller.purchase(
-                                      item.id,
-                                      item.name,
-                                      item.price,
-                                    );
-                                  }),
-                            child: Text(
-                              (!d.owned.contains(item.id) &&
-                                      d.level < item.minLevel)
-                                  ? 'Lv.${item.minLevel} 해제'
-                                  : d.equipment.contains(item.id)
-                                  ? '해제'
-                                  : d.owned.contains(item.id)
-                                  ? '장착'
-                                  : '구매 · 장착',
-                            ),
-                          ),
-                        ],
+        AdaptiveTiles(
+          minItemWidth: 140,
+          gap: 12,
+          children: [
+            for (final item in cosmetics)
+              Card(
+                color: paper,
+                elevation: 0,
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    children: [
+                      CosmeticPreview(item: item.id, name: item.name),
+                      Text(
+                        item.name,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
-                    ),
+                      Text(
+                        d.owned.contains(item.id) ? '보유 중' : '${item.price} P',
+                      ),
+                      const SizedBox(height: 8),
+                      FilledButton.tonal(
+                        onPressed:
+                            controller.busy ||
+                                (!d.owned.contains(item.id) &&
+                                    (d.level < item.minLevel ||
+                                        d.coins < item.price))
+                            ? null
+                            : () => saveAction(context, () async {
+                                if (d.owned.contains(item.id))
+                                  return controller.toggleEquipment(item.id);
+                                if (d.coins < item.price) {
+                                  feedback(context, '포인트가 부족해요.');
+                                  return false;
+                                }
+                                return controller.purchase(
+                                  item.id,
+                                  item.name,
+                                  item.price,
+                                );
+                              }),
+                        child: Text(
+                          (!d.owned.contains(item.id) &&
+                                  d.level < item.minLevel)
+                              ? 'Lv.${item.minLevel} 해제'
+                              : d.equipment.contains(item.id)
+                              ? '해제'
+                              : d.owned.contains(item.id)
+                              ? '장착'
+                              : d.coins < item.price
+                              ? '포인트 부족'
+                              : '구매 · 장착',
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
         const SizedBox(height: 24),
         const Text(
@@ -119,7 +112,10 @@ class ShopPage extends StatelessWidget {
               d.owned.contains(item.id) ? '보유 중' : '${item.price} P',
             ),
             trailing: FilledButton.tonal(
-              onPressed: controller.busy || d.owned.contains(item.id)
+              onPressed:
+                  controller.busy ||
+                      d.owned.contains(item.id) ||
+                      d.coins < item.price
                   ? null
                   : () => saveAction(context, () async {
                       if (d.coins < item.price) {
@@ -128,7 +124,13 @@ class ShopPage extends StatelessWidget {
                       }
                       return controller.buyFurniture(item.id);
                     }),
-              child: Text(d.owned.contains(item.id) ? '보유' : '구매'),
+              child: Text(
+                d.owned.contains(item.id)
+                    ? '보유'
+                    : d.coins < item.price
+                    ? '부족'
+                    : '구매',
+              ),
             ),
           ),
         const SizedBox(height: 12),
@@ -136,7 +138,10 @@ class ShopPage extends StatelessWidget {
           onPressed: () => Navigator.push(
             context,
             MaterialPageRoute<void>(
-              builder: (_) => RoomEditor(controller: controller),
+              builder: (_) => RoomEditor(
+                controller: controller,
+                onShop: () => Navigator.pop(context),
+              ),
             ),
           ),
           icon: const Icon(Icons.chair_outlined),

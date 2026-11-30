@@ -124,6 +124,11 @@ class PetAdmissionPanel extends StatelessWidget {
                 style: TextStyle(fontSize: 12, color: mutedInk),
               ),
             ],
+            fact(
+              '반려동물 전용 메뉴',
+              value?.hasEvidence == true ? value!.petMenu : '',
+              missing: '확인 필요 · 공개된 전용 메뉴 정보가 없어요.',
+            ),
           ],
         ),
       ),

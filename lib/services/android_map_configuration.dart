@@ -125,6 +125,7 @@ class AndroidMapConfiguration extends ChangeNotifier {
     defaults = value;
   }
   AndroidMapEndpoints value = const AndroidMapEndpoints();
+  bool illustrated = true;
   String? error;
   Future<void> load() async {
     try {
@@ -132,6 +133,7 @@ class AndroidMapConfiguration extends ChangeNotifier {
       if (raw != null) {
         final saved = jsonDecode(raw) as Map<String, dynamic>;
         value = AndroidMapEndpoints.fromJson(saved);
+        illustrated = saved['illustrated'] != false;
         // Upgrade the previous stock basemap once; preserve routing and later
         // explicit preferences. Never discard valid settings on write failure.
         if (defaults.isVWorld &&
@@ -157,13 +159,23 @@ class AndroidMapConfiguration extends ChangeNotifier {
     notifyListeners();
   }
 
-  String _encode(AndroidMapEndpoints next) =>
-      jsonEncode({...next.toJson(), 'basemapDefaultsVersion': 1});
+  String _encode(AndroidMapEndpoints next) => jsonEncode({
+    ...next.toJson(),
+    'basemapDefaultsVersion': 1,
+    'illustrated': illustrated,
+  });
 
-  Future<void> save(AndroidMapEndpoints next) async {
+  Future<void> save(AndroidMapEndpoints next, {bool? illustrated}) async {
     next.validate();
-    await store.save(_encode(next));
+    await store.save(
+      jsonEncode({
+        ...next.toJson(),
+        'basemapDefaultsVersion': 1,
+        'illustrated': illustrated ?? this.illustrated,
+      }),
+    );
     value = next;
+    this.illustrated = illustrated ?? this.illustrated;
     error = null;
     notifyListeners();
   }

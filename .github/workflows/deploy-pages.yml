@@ -1,12 +1,15 @@
 name: Deploy Flutter web to GitHub Pages
 
 on:
-  push:
-    branches:
-      - main
+  # Mobile development must not trigger a web deployment automatically.
+  # Retain the legacy preview workflow for an explicitly approved manual run.
   workflow_dispatch:
-  schedule:
-    - cron: '17 0 5 * *'
+    inputs:
+      refresh_data:
+        description: Refresh public place snapshots before publishing
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -40,8 +43,8 @@ jobs:
       - name: Check shared VWorld release key
         run: python3 tool/build_release.py web --check
 
-      - name: Refresh public park snapshot on scheduled or manual deployments
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+      - name: Refresh public place snapshots when explicitly selected
+        if: inputs.refresh_data
         run: |
           python3 tool/update_national_parks.py
           python3 tool/update_pet_places.py
@@ -75,6 +78,19 @@ jobs:
 
       - name: Build web app
         run: python3 tool/build_release.py web
+
+      - name: Record the published source version
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from datetime import datetime, timezone
+          from pathlib import Path
+          Path('build/web/build-info.json').write_text(json.dumps({
+              'commit': os.environ['GITHUB_SHA'],
+              'built_at': datetime.now(timezone.utc).isoformat(),
+              'flutter': '3.41.9',
+          }), encoding='utf-8')
+          PY
 
       - name: Verify deployed park asset matches the tested snapshot
         run: |

@@ -8,6 +8,7 @@ import 'core/ui.dart';
 import 'models/app_data.dart';
 import 'services/app_controller.dart';
 import 'services/local_repository.dart';
+import 'services/web_repository.dart';
 import 'services/location_source.dart';
 import 'services/map_service.dart';
 import 'services/national_park_map_service.dart';
@@ -17,8 +18,11 @@ import 'features/account_pages.dart';
 import 'features/data_tools_page.dart';
 import 'features/places_page.dart';
 import 'features/walking_page.dart';
+import 'features/history_page.dart';
+import 'features/walk_history_page.dart';
 import 'widgets/pet_room.dart';
 import 'widgets/home_dashboard.dart';
+import 'widgets/adaptive_layout.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -65,7 +69,7 @@ class MungcationApp extends StatelessWidget {
         : child ?? const SizedBox.shrink(),
     theme: mungcationTheme(),
     home: Shell(
-      repository: repository ?? LocalRepository(),
+      repository: repository ?? (kIsWeb ? WebRepository() : LocalRepository()),
       locationSource: locationSource,
       maps:
           maps ??
@@ -112,7 +116,26 @@ class _ShellState extends State<Shell> {
       await AndroidMapConfiguration.instance.load();
     }
     await controller.load();
-    if (mounted) walk.recover();
+    if (!mounted) return;
+    // Restore an interrupted walk before optional catalog I/O. The shell can
+    // already be visible once repository loading finishes.
+    walk.recover();
+    final pendingPhoto = controller.data.realWalks
+        .where((w) => w.photoPending)
+        .firstOrNull;
+    if (pendingPhoto != null && controller.data.pet != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted)
+          Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  WalkResultPage(record: pendingPhoto, controller: controller),
+            ),
+          );
+      });
+    }
+    await controller.loadExploration();
   }
 
   @override
@@ -176,76 +199,119 @@ class _ShellState extends State<Shell> {
         return Scaffold(
           body: SafeArea(child: PetEditor(controller: controller)),
         );
-      return Scaffold(
-        body: SafeArea(
-          child: IndexedStack(
-            index: selected,
-            children: [
-              HomePage(
-                data: controller.data,
-                onGo: go,
-                onDecorate: () => Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => RoomEditor(controller: controller),
+      return PopScope<Object?>(
+        canPop: selected == 0,
+        onPopInvokedWithResult: (didPop, result) {
+          if (!didPop && selected != 0) go(0);
+        },
+        child: Scaffold(
+          body: SafeArea(
+            child: IndexedStack(
+              index: selected,
+              children: [
+                HomePage(
+                  data: controller.data,
+                  onGo: go,
+                  onDecorate: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => RoomEditor(
+                        controller: controller,
+                        onShop: () {
+                          Navigator.pop(context);
+                          go(2);
+                        },
+                      ),
+                    ),
+                  ),
+                  session: walk,
+                  onHistory: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => WalkHistoryPage(controller: controller),
+                    ),
                   ),
                 ),
-                session: walk,
-              ),
-              WalkingPage(
-                key: walkingKey,
-                visible: selected == 1,
-                controller: controller,
-                session: walk,
-                maps: widget.maps,
-              ),
-              ShopPage(controller: controller),
-              ProfilePage(controller: controller, session: walk),
-              PlacesSearchPage(
-                controller: controller,
-                maps: widget.maps,
-                session: walk,
-                onBack: () => go(0),
-                onDestination: (place) {
-                  go(1);
-                  walkingKey.currentState?.routeTo(place, closeSheet: false);
-                },
-              ),
-            ],
+                WalkingPage(
+                  key: walkingKey,
+                  visible: selected == 1,
+                  controller: controller,
+                  session: walk,
+                  maps: widget.maps,
+                ),
+                PhoneContent(child: ShopPage(controller: controller)),
+                PhoneContent(
+                  child: ProfilePage(
+                    controller: controller,
+                    session: walk,
+                    onDestination: (place) {
+                      go(1);
+                      walkingKey.currentState?.routeTo(
+                        place,
+                        closeSheet: false,
+                      );
+                    },
+                  ),
+                ),
+                PhoneContent(
+                  child: PlacesSearchPage(
+                    visible: selected == 4,
+                    onMap: (places) {
+                      walkingKey.currentState?.showPlaceList(places);
+                      go(1);
+                    },
+                    controller: controller,
+                    maps: widget.maps,
+                    session: walk,
+                    onBack: () => go(0),
+                    onDestination: (place) {
+                      go(1);
+                      walkingKey.currentState?.routeTo(
+                        place,
+                        closeSheet: false,
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        bottomNavigationBar: Container(
-          decoration: const BoxDecoration(
-            border: Border(top: BorderSide(color: hairline)),
-          ),
-          child: NavigationBar(
-            elevation: 0,
-            selectedIndex: selected == 4 ? 1 : selected,
-            onDestinationSelected: go,
-            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home),
-                label: '홈',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.map_outlined),
-                selectedIcon: Icon(Icons.map),
-                label: '지도',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.storefront_outlined),
-                selectedIcon: Icon(Icons.storefront),
-                label: '상점',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.person_outline),
-                selectedIcon: Icon(Icons.person),
-                label: '마이',
-              ),
-            ],
-          ),
+          bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
+              ? null
+              : Container(
+                  decoration: const BoxDecoration(
+                    border: Border(top: BorderSide(color: hairline)),
+                  ),
+                  child: NavigationBar(
+                    elevation: 0,
+                    selectedIndex: selected == 4 ? 1 : selected,
+                    onDestinationSelected: go,
+                    labelBehavior:
+                        NavigationDestinationLabelBehavior.alwaysShow,
+                    destinations: const [
+                      NavigationDestination(
+                        icon: Icon(Icons.home_outlined),
+                        selectedIcon: Icon(Icons.home),
+                        label: '홈',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.map_outlined),
+                        selectedIcon: Icon(Icons.map),
+                        label: '지도',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.storefront_outlined),
+                        selectedIcon: Icon(Icons.storefront),
+                        label: '상점',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.person_outline),
+                        selectedIcon: Icon(Icons.person),
+                        label: '마이',
+                      ),
+                    ],
+                  ),
+                ),
         ),
       );
     },
@@ -257,12 +323,14 @@ class HomePage extends StatelessWidget {
   final ValueChanged<int> onGo;
   final VoidCallback onDecorate;
   final WalkSession session;
+  final VoidCallback? onHistory;
   const HomePage({
     super.key,
     required this.data,
     required this.onGo,
     required this.onDecorate,
     required this.session,
+    this.onHistory,
   });
   @override
   Widget build(BuildContext context) {
@@ -276,6 +344,10 @@ class HomePage extends StatelessWidget {
     final meters = today.fold<double>(0, (a, w) => a + w.meters),
         seconds = today.fold<int>(0, (a, w) => a + w.seconds);
     return HomeDashboard(
+      petName: pet.name,
+      level: data.level,
+      xp: data.xp,
+      points: data.coins,
       room: PetRoom(
         equipped: data.equipped,
         equipment: data.equipment,
@@ -291,7 +363,7 @@ class HomePage extends StatelessWidget {
       onMap: () => onGo(1),
       onPlaces: () => onGo(4),
       onDecorate: onDecorate,
-      onHistory: () => onGo(3),
+      onHistory: onHistory ?? () => onGo(3),
       onNotifications: () => showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(

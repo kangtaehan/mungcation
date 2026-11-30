@@ -25,12 +25,24 @@ try {
             Copy-Item -LiteralPath (Join-Path $workPath 'assets/data/pet_food_registry.json') -Destination (Join-Path $workPath 'test/fixtures/pet_food_registry.json')
             Copy-Item -LiteralPath (Join-Path $workPath 'assets/data/pet_tour_places.json') -Destination (Join-Path $workPath 'test/fixtures/pet_tour_places.json')
             if (-not $env:CHROME_EXECUTABLE) {
-                $edge = Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'
-                if (Test-Path -LiteralPath $edge) { $env:CHROME_EXECUTABLE = $edge }
+                foreach ($browserPath in @(
+                    (Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),
+                    (Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe'),
+                    (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe')
+                )) {
+                    if (Test-Path -LiteralPath $browserPath) {
+                        $env:CHROME_EXECUTABLE = $browserPath
+                        break
+                    }
+                }
             }
             # Supply the installed package map: some prebuilt Windows Flutter
             # snapshots retain the SDK builder's absolute browser resource path.
             $flutterRoot = Split-Path -Parent (Split-Path -Parent (Get-Command flutter).Source)
+            # Flutter's Windows test handler compares a native backslash path
+            # with "canvaskit/" and can return 404. Its static test-directory
+            # fallback can serve the identical installed SDK assets instead.
+            Copy-Item -LiteralPath (Join-Path $flutterRoot 'bin/cache/flutter_web_sdk/canvaskit') -Destination (Join-Path $workPath 'test/canvaskit') -Recurse -Force
             $dartTool = Join-Path $flutterRoot 'bin\cache\dart-sdk\bin\dart.exe'
             $flutterSnapshot = Join-Path $flutterRoot 'bin\cache\flutter_tools.snapshot'
             $toolPackages = Join-Path $flutterRoot 'packages\flutter_tools\.dart_tool\package_config.json'

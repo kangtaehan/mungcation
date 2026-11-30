@@ -32,6 +32,7 @@ migrate_working_dir/
 .pub/
 /build/
 /coverage/
+.vercel/
 
 # Generated Flutter/iOS environment files
 /ios/Flutter/Generated.xcconfig
@@ -54,6 +55,15 @@ app.*.map.json
 
 # Local Android SDKs and generated installable builds
 .android-sdk/
+*.apk
+*.aab
+# Local QA captures, reports and device data are not public source assets.
+/artifacts/
+*.jks
+*.keystore
+*.gpx
+*.xlsx
+**/pet_media/
 artifacts/android/*.apk
 artifacts/android/*.aab
 
@@ -73,3 +83,4 @@ test/fixtures/national_parks.json
 test/fixtures/pet_places.json
 test/fixtures/pet_food_registry.json
 test/fixtures/pet_tour_places.json
+.vercel

@@ -18,12 +18,14 @@ class _AndroidMapSettingsPageState extends State<AndroidMapSettingsPage> {
       link,
       vworldKey;
   late String basemap;
+  late bool illustrated;
   bool saving = false, walkingConfirmed = true;
   String? error;
   @override
   void initState() {
     super.initState();
     final value = configuration.value;
+    illustrated = configuration.illustrated;
     final keySource = value.isVWorld ? value : configuration.defaults;
     basemap = value.isVWorld
         ? 'vworld'
@@ -92,7 +94,7 @@ class _AndroidMapSettingsPageState extends State<AndroidMapSettingsPage> {
       );
       if (basemap == 'vworld') next = next.withVWorld(vworldKey.text);
       if (basemap == 'default') next = next.withOpenStreetMap();
-      await configuration.save(next);
+      await configuration.save(next, illustrated: illustrated);
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted)
@@ -115,6 +117,21 @@ class _AndroidMapSettingsPageState extends State<AndroidMapSettingsPage> {
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('입체 산책 지도'),
+            subtitle: const Text(
+              '부드러운 색상의 OpenFreeMap 지도 · Android/iPhone. 끄면 아래 기본 배경 지도를 사용해요.',
+            ),
+            value: illustrated,
+            onChanged: saving
+                ? null
+                : (value) => setState(() => illustrated = value),
+          ),
+          const Text(
+            '입체 지도는 현재 화면의 타일 영역을 OpenFreeMap에 요청해요. GPS 산책 기록·사진은 지도 제공자에게 전송하지 않아요. 건물과 높이 정보는 지역별로 다를 수 있어요.',
+          ),
+          const SizedBox(height: 16),
           const Text(
             '배경 지도만 바꿀 수 있어요. 공원 이름·위치는 공공데이터를 사용하고, 기존 장소 검색과 도보 길찾기는 유지해요.',
           ),
@@ -231,6 +248,7 @@ class _AndroidMapSettingsPageState extends State<AndroidMapSettingsPage> {
                 : () {
                     final defaults = configuration.defaults;
                     setState(() {
+                      illustrated = true;
                       basemap = defaults.isVWorld ? 'vworld' : 'default';
                       vworldKey.text = defaults.isVWorld
                           ? RegExp(

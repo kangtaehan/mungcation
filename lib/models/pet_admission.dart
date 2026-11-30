@@ -5,6 +5,7 @@ enum PetAdmissionStatus { unknown, allowed, conditional, notAllowed }
 class PetAdmission {
   final PetAdmissionStatus status;
   final String conditions, transportRule, areaRule, sizeRule, rentalRule, fees;
+  final String petMenu;
   final String openingHours,
       sourceName,
       sourceUrl,
@@ -19,6 +20,7 @@ class PetAdmission {
     this.sizeRule = '',
     this.rentalRule = '',
     this.fees = '',
+    this.petMenu = '',
     this.openingHours = '',
     this.sourceName = '',
     this.sourceUrl = '',
@@ -83,6 +85,7 @@ class PetAdmission {
       sizeRule: text('sizeRule'),
       rentalRule: text('rentalRule'),
       fees: text('fees'),
+      petMenu: text('petMenu'),
       openingHours: text('openingHours'),
       sourceName: text('sourceName'),
       sourceUrl: text('sourceUrl'),
@@ -104,6 +107,7 @@ class PetAdmission {
     'sizeRule': sizeRule,
     'rentalRule': rentalRule,
     'fees': fees,
+    'petMenu': petMenu,
     'openingHours': openingHours,
     'sourceName': sourceName,
     'sourceUrl': sourceUrl,

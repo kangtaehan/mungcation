@@ -1,0 +1,25 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "python3 tool/build_vercel.py",
+  "outputDirectory": "build/web",
+  "git": { "deploymentEnabled": false },
+  "routes": [
+    {
+      "src": "/(.*)",
+      "headers": {
+        "Cache-Control": "no-cache",
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=(self)",
+        "Content-Security-Policy": "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+      },
+      "continue": true
+    },
+    { "handle": "filesystem" },
+    { "src": "/(?:assets|canvaskit|icons)/.*", "status": 404 },
+    { "src": "/.*\\.(?:js|mjs|wasm|json|png|ico|map|woff2?|ttf|otf)$", "status": 404 },
+    { "src": "/.*", "dest": "/index.html" }
+  ]
+}

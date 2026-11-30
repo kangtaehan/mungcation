@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../core/ui.dart';
+import 'adaptive_layout.dart';
 
 class HomeDashboard extends StatelessWidget {
   final Widget room;
   final String distance;
   final String duration;
   final bool walkInProgress;
+  final String petName;
+  final int level, xp, points;
   final VoidCallback onNotifications;
   final VoidCallback onWalk;
   final VoidCallback onMap;
@@ -20,6 +23,10 @@ class HomeDashboard extends StatelessWidget {
     required this.distance,
     required this.duration,
     required this.walkInProgress,
+    this.petName = '강아지',
+    this.level = 1,
+    this.xp = 0,
+    this.points = 0,
     required this.onNotifications,
     required this.onWalk,
     required this.onMap,
@@ -62,7 +69,7 @@ class HomeDashboard extends StatelessWidget {
                 tooltip: '알림',
                 onPressed: onNotifications,
                 icon: const Icon(
-                  Icons.notifications_none_rounded,
+                  Icons.notifications_outlined,
                   color: mutedInk,
                   size: 24,
                 ),
@@ -76,6 +83,53 @@ class HomeDashboard extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           room,
+          const SizedBox(height: AppSpace.md),
+          Container(
+            padding: const EdgeInsets.all(AppSpace.md),
+            decoration: BoxDecoration(
+              color: paper,
+              borderRadius: BorderRadius.circular(AppRadius.card),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: AppSpace.lg,
+                  runSpacing: AppSpace.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      'Lv.$level · $petName',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    Semantics(
+                      label: '보유 포인트 $points',
+                      child: Text(
+                        '$points P',
+                        style: const TextStyle(
+                          color: forest,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpace.sm),
+                LinearProgressIndicator(
+                  value: (xp % 100) / 100,
+                  minHeight: 5,
+                  borderRadius: BorderRadius.circular(4),
+                  semanticsLabel: '강아지 성장 경험치',
+                  semanticsValue: '${xp % 100}',
+                ),
+                const SizedBox(height: AppSpace.xs),
+                Text(
+                  '${xp % 100} / 100 XP',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 14),
           FilledButton.icon(
             onPressed: onWalk,
@@ -94,33 +148,25 @@ class HomeDashboard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 18),
-          Row(
+          AdaptiveTiles(
             children: [
-              Expanded(
-                child: _ActionCard(
-                  icon: Icons.map_outlined,
-                  title: '산책 지도',
-                  subtitle: '안전한 산책 경로',
-                  onTap: onMap,
-                ),
+              _ActionCard(
+                icon: Icons.map_outlined,
+                title: '산책 지도',
+                subtitle: '보행 정보 · 경로',
+                onTap: onMap,
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _ActionCard(
-                  icon: Icons.storefront_outlined,
-                  title: '동반 매장',
-                  subtitle: '카페 · 식당 · 숙소',
-                  onTap: onPlaces,
-                ),
+              _ActionCard(
+                icon: Icons.storefront_outlined,
+                title: '동반 매장',
+                subtitle: '카페 · 식당 · 숙소',
+                onTap: onPlaces,
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _ActionCard(
-                  icon: Icons.chair_outlined,
-                  title: '내 방 꾸미기',
-                  subtitle: '가구 · 아이템',
-                  onTap: onDecorate,
-                ),
+              _ActionCard(
+                icon: Icons.chair_outlined,
+                title: '내 방 꾸미기',
+                subtitle: '가구 · 아이템',
+                onTap: onDecorate,
               ),
             ],
           ),
@@ -146,26 +192,18 @@ class HomeDashboard extends StatelessWidget {
                             ),
                           ),
                         ),
-                        const Text(
-                          '더보기',
-                          style: TextStyle(color: Colors.black54),
-                        ),
+                        const Text('더보기', style: TextStyle(color: mutedInk)),
                         const Icon(Icons.chevron_right, color: Colors.black54),
                       ],
                     ),
                     const SizedBox(height: 16),
-                    Row(
+                    AdaptiveTiles(
+                      minItemWidth: 110,
+                      maxColumns: 2,
+                      gap: 16,
                       children: [
-                        Expanded(
-                          child: _Stat(
-                            icon: Icons.location_on,
-                            value: distance,
-                          ),
-                        ),
-                        Container(width: 1, height: 34, color: hairline),
-                        Expanded(
-                          child: _Stat(icon: Icons.schedule, value: duration),
-                        ),
+                        _Stat(icon: Icons.location_on, value: distance),
+                        _Stat(icon: Icons.schedule, value: duration),
                       ],
                     ),
                   ],
@@ -198,7 +236,7 @@ class _ActionCard extends StatelessWidget {
     borderRadius: BorderRadius.circular(18),
     child: InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 16),
         child: Column(
@@ -211,7 +249,7 @@ class _ActionCard extends StatelessWidget {
                 color: mist,
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: Icon(icon, color: forest, size: 23),
+              child: Icon(icon, color: forest, size: AppIconSize.standard),
             ),
             const SizedBox(height: 10),
             Text(
@@ -223,7 +261,7 @@ class _ActionCard extends StatelessWidget {
             Text(
               subtitle,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 11, color: mutedInk),
+              style: const TextStyle(fontSize: 12, color: mutedInk),
             ),
           ],
         ),
@@ -245,12 +283,9 @@ class _Stat extends StatelessWidget {
       Icon(icon, color: forest, size: 28),
       const SizedBox(width: 8),
       Flexible(
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            value,
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
-          ),
+        child: Text(
+          value,
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
         ),
       ),
     ],

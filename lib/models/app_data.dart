@@ -1,4 +1,5 @@
 import 'saved_place.dart';
+import 'exploration_stamp.dart';
 import 'walk_data.dart';
 
 class WalletEntry {
@@ -41,6 +42,7 @@ class PetProfile {
   final String name, breed, size, temperament, photo, pixelPhoto, character;
   final int age;
   final double weight;
+  final DateTime? birthDate;
   const PetProfile({
     required this.name,
     this.breed = '',
@@ -49,6 +51,7 @@ class PetProfile {
     this.character = 'original',
     this.age = 0,
     this.weight = 0,
+    this.birthDate,
     this.size = '소형견',
     this.temperament = '보통',
   });
@@ -62,7 +65,33 @@ class PetProfile {
     character: character,
     age: age,
     weight: weight,
+    birthDate: birthDate,
   );
+  int ageAt(DateTime now) {
+    final birth = birthDate;
+    if (birth == null) return age;
+    final years =
+        now.year -
+        birth.year -
+        ((now.month < birth.month ||
+                (now.month == birth.month && now.day < birth.day))
+            ? 1
+            : 0);
+    return years < 0 ? 0 : years;
+  }
+
+  static DateTime? parseBirthDate(Object? value) {
+    if (value == null) return null;
+    if (value is! String || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) {
+      throw const FormatException('생년월일 형식이 올바르지 않아요.');
+    }
+    final date = DateTime.tryParse(value);
+    if (date == null || date.toIso8601String().substring(0, 10) != value) {
+      throw const FormatException('존재하지 않는 생년월일이에요.');
+    }
+    return date;
+  }
+
   Map<String, dynamic> toJson() => {
     'name': name,
     'photo': photo,
@@ -71,6 +100,8 @@ class PetProfile {
     'breed': breed,
     'age': age,
     'weight': weight,
+    if (birthDate != null)
+      'birthDate': birthDate!.toIso8601String().substring(0, 10),
     'size': size,
     'temperament': temperament,
   };
@@ -82,12 +113,20 @@ class PetProfile {
     breed: json['breed'] as String,
     age: json['age'] as int,
     weight: (json['weight'] as num).toDouble(),
+    birthDate: parseBirthDate(json['birthDate']),
     size: json['size'] as String,
     temperament: json['temperament'] as String,
   );
 }
 
 class AppData {
+  Set<String> get photoNames => {
+    if (pet?.photo.isNotEmpty == true) pet!.photo,
+    if (pet?.pixelPhoto.isNotEmpty == true) pet!.pixelPhoto,
+    for (final walk in realWalks)
+      if (walk.photo.isNotEmpty) walk.photo,
+  };
+  final Map<String, ExplorationStamp> exploration;
   final PetProfile? pet;
   final int coins, xp;
   final Set<String> owned, equipment;
@@ -103,6 +142,7 @@ class AppData {
   String get equipped => equipment.firstOrNull ?? 'none';
   int get level => 1 + xp ~/ 100;
   AppData({
+    Map<String, ExplorationStamp>? exploration,
     this.pet,
     this.coins = 20,
     this.xp = 0,
@@ -118,7 +158,8 @@ class AppData {
     Map<String, int>? dailyRewards,
     this.backgroundLocation = false,
     Map<String, SavedPlace>? savedPlaces,
-  }) : owned = Set.unmodifiable(owned ?? {}),
+  }) : exploration = Map.unmodifiable(exploration ?? {}),
+       owned = Set.unmodifiable(owned ?? {}),
        equipment = Set.unmodifiable(
          equipment ?? (equipped == 'none' ? <String>{} : {equipped}),
        ),
@@ -136,6 +177,7 @@ class AppData {
        dailyRewards = Map.unmodifiable(dailyRewards ?? {}),
        savedPlaces = Map.unmodifiable(savedPlaces ?? {});
   AppData copyWith({
+    Map<String, ExplorationStamp>? exploration,
     PetProfile? pet,
     int? coins,
     int? xp,
@@ -153,6 +195,7 @@ class AppData {
     bool? backgroundLocation,
     Map<String, SavedPlace>? savedPlaces,
   }) => AppData(
+    exploration: exploration ?? this.exploration,
     pet: pet ?? this.pet,
     coins: coins ?? this.coins,
     xp: xp ?? this.xp,
@@ -176,6 +219,7 @@ class AppData {
   );
   Map<String, dynamic> toJson() => {
     'version': 3,
+    'exploration': exploration.map((id, stamp) => MapEntry(id, stamp.toJson())),
     'savedPlaces': savedPlaces.map((k, v) => MapEntry(k, v.toJson())),
     'pet': pet?.toJson(),
     'coins': coins,
@@ -203,6 +247,12 @@ class AppData {
     if (coins < 0 || !owned.containsAll(equipment))
       throw const FormatException('잘못된 지갑 데이터');
     return AppData(
+      exploration: (j['exploration'] as Map? ?? {}).map(
+        (id, value) => MapEntry(
+          id as String,
+          ExplorationStamp.fromJson(Map<String, dynamic>.from(value as Map)),
+        ),
+      ),
       pet: j['pet'] == null
           ? null
           : PetProfile.fromJson(Map<String, dynamic>.from(j['pet'])),

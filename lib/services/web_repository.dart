@@ -18,20 +18,9 @@ class WebRepository implements AppRepository {
     if (raw != null) {
       return AppData.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     }
-    final initial = AppData(
-      pet: const PetProfile(
-        name: '몽이',
-        breed: '비글',
-        age: 3,
-        weight: 10,
-        size: '중형견',
-        temperament: '활발함',
-      ),
-      furniture: const {
-        'plant': [0.1, 0.55],
-        'ball': [0.68, 0.68],
-      },
-    );
+    // Existing browser records are returned above without replacing user data.
+    // A new browser must register its own pet, just like a new mobile install.
+    final initial = AppData();
     await save(initial);
     return initial;
   }

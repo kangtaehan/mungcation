@@ -1,4 +1,5 @@
 import 'android_walk_map.dart';
+import 'illustrated_walk_map.dart';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -46,6 +47,7 @@ class _WalkMapState extends State<WalkMap> {
       configuration.value.tiles != const AndroidMapEndpoints().tiles;
   MethodChannel? channel;
   String? error;
+  bool classicFallback = false;
   bool get supported => !kIsWeb && (Platform.isIOS || Platform.isAndroid);
   @override
   void initState() {
@@ -54,6 +56,7 @@ class _WalkMapState extends State<WalkMap> {
   }
 
   void basemapChanged() {
+    if (mounted) setState(() => classicFallback = false);
     if (configuredRaster) {
       channel?.setMethodCallHandler(null);
       channel = null;
@@ -153,6 +156,23 @@ class _WalkMapState extends State<WalkMap> {
       return const ColoredBox(
         color: Color(0xFFE8F0E7),
         child: Center(child: Icon(Icons.map_outlined)),
+      );
+    if (supported &&
+        configuration.illustrated &&
+        !classicFallback &&
+        widget.tileProvider == null)
+      return IllustratedWalkMap(
+        samples: widget.samples,
+        route: widget.route,
+        places: widget.places,
+        placeLabels: widget.placeLabels,
+        current: widget.current,
+        onPlace: widget.onPlace,
+        centerRequest: widget.centerRequest,
+        fit: widget.fit,
+        showBadge: widget.showBadge,
+        routeColor: widget.routeColor,
+        onFallback: () => setState(() => classicFallback = true),
       );
     if (kIsWeb || Platform.isAndroid || configuredRaster)
       return AndroidWalkMap(

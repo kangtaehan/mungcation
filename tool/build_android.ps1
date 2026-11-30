@@ -2,7 +2,8 @@
     [string]$SdkRoot = $env:ANDROID_HOME,
     [string]$WorkRoot,
     [string]$OutputRoot,
-    [string]$GradleCacheRoot
+    [string]$GradleCacheRoot,
+    [switch]$Emulator
 )
 $ErrorActionPreference = 'Stop'
 $sourceRoot = Split-Path -Parent $PSScriptRoot
@@ -19,6 +20,17 @@ New-Item -ItemType Directory -Path $WorkRoot -Force | Out-Null
 $buildPath = Join-Path $WorkRoot ('mungcation-android-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $buildPath | Out-Null
 foreach ($name in @('lib','android','assets','pubspec.yaml','pubspec.lock','analysis_options.yaml')) { Copy-Item -LiteralPath (Join-Path $sourceRoot $name) -Destination $buildPath -Recurse }
+$apkName = if ($Emulator) { 'app-emulator-debug.apk' } else { 'app-debug.apk' }
+# Set the property in the isolated copy, avoiding environment-name casing or
+# daemon inheritance differences on Windows. Never change workspace settings.
+$emulatorValue = if ($Emulator) { 'true' } else { 'false' }
+Add-Content -LiteralPath (Join-Path $buildPath 'android\gradle.properties') -Value "`nmungcationEmulator=$emulatorValue" -Encoding UTF8
+if ($Emulator) {
+    foreach ($testFolder in @('test','integration_test','test_driver')) {
+        $testSource = Join-Path $sourceRoot $testFolder
+        if (Test-Path -LiteralPath $testSource) { Copy-Item -LiteralPath $testSource -Destination $buildPath -Recurse }
+    }
+}
 $previousAndroid = $env:ANDROID_HOME
 $previousAndroidRoot = $env:ANDROID_SDK_ROOT
 $previousTemp = $env:TEMP
@@ -38,16 +50,16 @@ try {
     try {
         flutter pub get
         if ($LASTEXITCODE -ne 0) { throw 'Flutter dependency resolution failed.' }
-        flutter build apk --debug
+        python (Join-Path $sourceRoot 'tool/build_release.py') apk --project-dir $buildPath --keys-file (Join-Path $sourceRoot 'config/app_keys.json')
         if ($LASTEXITCODE -ne 0) { throw 'Android debug APK build failed.' }
     } finally { Pop-Location }
     $builtApk = Join-Path $buildPath 'build\app\outputs\flutter-apk\app-debug.apk'
     function Copy-BuiltApk([string]$destination) {
         New-Item -ItemType Directory -Path $destination -Force | Out-Null
-        $partial = Join-Path $destination 'app-debug.apk.partial'
+        $partial = Join-Path $destination "$apkName.partial"
         try {
             Copy-Item -LiteralPath $builtApk -Destination $partial -Force
-            Move-Item -LiteralPath $partial -Destination (Join-Path $destination 'app-debug.apk') -Force
+            Move-Item -LiteralPath $partial -Destination (Join-Path $destination $apkName) -Force
         } finally {
             if (Test-Path -LiteralPath $partial) { Remove-Item -LiteralPath $partial -Force }
         }
@@ -61,7 +73,7 @@ try {
         Write-Warning "Project drive copy failed; saving APK beside the build drive: $OutputRoot"
         Copy-BuiltApk $OutputRoot
     }
-    $apk = Join-Path $OutputRoot 'app-debug.apk'
+    $apk = Join-Path $OutputRoot $apkName
     Write-Output "APK ready: $apk"
     Get-FileHash -LiteralPath $apk -Algorithm SHA256 | Select-Object Algorithm,Hash
 } finally {

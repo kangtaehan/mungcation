@@ -70,7 +70,7 @@ void main() {
     'workbook reference time is shown as registry provenance rather than invented equipment or policy dates',
     () {
       final raw = jsonDecode(foodFixture()) as Map<String, dynamic>;
-    raw['sourceAsOf'] = '2026-11-20T00:15:00+09:00';
+      raw['sourceAsOf'] = '2026-11-20T00:15:00+09:00';
       raw['sourceFile'] = '제공 업소현황.xlsx';
       final policy = PetFoodRegistry.fromJson(
         jsonEncode(raw),

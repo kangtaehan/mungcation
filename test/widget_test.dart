@@ -36,6 +36,7 @@ void main() {
       250,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('백업과 복원'));
     await tester.pumpAndSettle();
     expect(find.byType(DataToolsPage), findsOneWidget);

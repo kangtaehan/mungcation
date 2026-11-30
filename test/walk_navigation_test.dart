@@ -86,35 +86,38 @@ void main() {
     expect(arrived.offRoute, false);
   });
 
-  test('rerouting retains the original home instead of the current position', () {
-    final home = point(37);
-    final destination = point(37.002);
-    final route = WalkingRoute(
-      '처음 경로',
-      444,
-      360,
-      [home, point(37.001), destination, point(37.001), home],
-      ['출발', '귀환'],
-    );
-    final navigator = WalkNavigator(route, origin: home);
-    navigator.update(destination);
-    final current = point(37.0015);
-    final rerouted = WalkingRoute(
-      '재탐색 경로',
-      167,
-      135,
-      [current, point(37.001), home],
-      ['집으로 돌아가세요'],
-    );
+  test(
+    'rerouting retains the original home instead of the current position',
+    () {
+      final home = point(37);
+      final destination = point(37.002);
+      final route = WalkingRoute(
+        '처음 경로',
+        444,
+        360,
+        [home, point(37.001), destination, point(37.001), home],
+        ['출발', '귀환'],
+      );
+      final navigator = WalkNavigator(route, origin: home);
+      navigator.update(destination);
+      final current = point(37.0015);
+      final rerouted = WalkingRoute(
+        '재탐색 경로',
+        167,
+        135,
+        [current, point(37.001), home],
+        ['집으로 돌아가세요'],
+      );
 
-    navigator.replaceRoute(rerouted);
-    final guidance = navigator.update(current);
+      navigator.replaceRoute(rerouted);
+      final guidance = navigator.update(current);
 
-    expect(navigator.origin.latitude, home.latitude);
-    expect(navigator.origin.longitude, home.longitude);
-    expect(guidance.remainingMeters, greaterThan(150));
-    expect(navigator.update(home).remainingMeters, closeTo(0, 1));
-  });
+      expect(navigator.origin.latitude, home.latitude);
+      expect(navigator.origin.longitude, home.longitude);
+      expect(guidance.remainingMeters, greaterThan(150));
+      expect(navigator.update(home).remainingMeters, closeTo(0, 1));
+    },
+  );
 
   test('a position on a long sparse segment remains on route', () {
     final home = point(37);

@@ -31,7 +31,7 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>반려견 사진을 등록하고 기기에서 픽셀 스타일로 꾸미기 위해 사진을 선택해요.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>반려견 프로필에 사용할 사진을 촬영해요.</string>
+	<string>반려견 프로필과 산책 추억에 사용할 사진을 촬영해요.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

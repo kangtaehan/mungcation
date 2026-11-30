@@ -9,14 +9,18 @@ import 'history_page.dart';
 import 'data_tools_page.dart';
 import 'android_map_settings_page.dart';
 import 'pet_editor.dart';
+import 'exploration_page.dart';
+import '../models/walk_data.dart';
 
 class ProfilePage extends StatelessWidget {
   final AppController controller;
   final WalkSession session;
+  final ValueChanged<PlaceInfo>? onDestination;
   const ProfilePage({
     super.key,
     required this.controller,
     required this.session,
+    this.onDestination,
   });
   @override
   Widget build(BuildContext context) {
@@ -28,7 +32,7 @@ class ProfilePage extends StatelessWidget {
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: d.pet!.photo.isEmpty
-              ? const Icon(Icons.pets)
+              ? const Icon(Icons.pets_outlined)
               : SizedBox(
                   width: 48,
                   height: 48,
@@ -36,9 +40,9 @@ class ProfilePage extends StatelessWidget {
                 ),
           title: Text(d.pet!.name),
           subtitle: Text(
-            '${d.pet!.breed.isEmpty ? '견종 미등록' : d.pet!.breed} · ${d.pet!.size} · ${d.pet!.temperament}',
+            '${d.pet!.breed.isEmpty ? '견종 미등록' : d.pet!.breed} · 만 ${d.pet!.ageAt(DateTime.now())}살 · ${d.pet!.size} · ${d.pet!.temperament}',
           ),
-          trailing: const Icon(Icons.edit_outlined),
+          trailing: const Icon(Icons.edit_outlined, semanticLabel: '반려견 정보 수정'),
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute<void>(
@@ -112,6 +116,22 @@ class ProfilePage extends StatelessWidget {
             ),
           ),
         const Divider(),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.workspace_premium_outlined),
+          title: const Text('탐험 도감'),
+          subtitle: Text('몽촌토성역 주변 · 삼척시 · 배지 ${d.exploration.length}개'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => ExplorationPage(
+                controller: controller,
+                onDestination: onDestination,
+              ),
+            ),
+          ),
+        ),
         HistorySection(controller: controller, session: session),
         if (!kIsWeb)
           ListTile(

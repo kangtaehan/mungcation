@@ -26,10 +26,7 @@ class BackupService {
   BackupService({MediaStore? media, FileTransfer? transfer, this.temporaryRoot})
     : media = media ?? MediaStore.instance,
       transfer = transfer ?? PlatformFileTransfer();
-  static Set<String> photoNames(AppData data) => {
-    if (data.pet?.photo.isNotEmpty == true) data.pet!.photo,
-    if (data.pet?.pixelPhoto.isNotEmpty == true) data.pet!.pixelPhoto,
-  };
+  static Set<String> photoNames(AppData data) => data.photoNames;
   static void validate(AppData data) {
     final pet = data.pet;
     if (pet == null ||
@@ -38,6 +35,9 @@ class BackupService {
         pet.breed.length > 40 ||
         pet.age < 0 ||
         pet.age > 40 ||
+        (pet.birthDate != null &&
+            (pet.birthDate!.isAfter(DateTime.now()) ||
+                pet.ageAt(DateTime.now()) > 40)) ||
         !pet.weight.isFinite ||
         pet.weight < 0 ||
         pet.weight > 150 ||
@@ -67,12 +67,24 @@ class BackupService {
     final ids = <String>{};
     for (final walk in data.realWalks) {
       if (walk.id.isEmpty ||
+          walk.petName.length > 20 ||
           !ids.add(walk.id) ||
           walk.seconds < 0 ||
           walk.points < 0 ||
           walk.xp < 0 ||
           walk.samples.any((p) => !p.valid || p.mocked))
         throw const FormatException('산책 기록이 올바르지 않아요.');
+    }
+    final walksById = {for (final walk in data.realWalks) walk.id: walk};
+    for (final entry in data.exploration.entries) {
+      final stamp = entry.value;
+      final walk = walksById[stamp.walkId];
+      if (entry.key.isEmpty ||
+          walk == null ||
+          stamp.visitedAt.isBefore(walk.startedAt) ||
+          stamp.visitedAt.isAfter(walk.endedAt)) {
+        throw const FormatException('연결된 산책 기록이 없는 탐험 배지예요.');
+      }
     }
     for (final name in photoNames(data)) {
       if (!RegExp(r'^[a-zA-Z0-9_-]+\.(jpg|png|jpeg)$').hasMatch(name))
@@ -168,6 +180,13 @@ class BackupService {
       }
       final p = backup.data.pet!;
       final replacement = backup.data.copyWith(
+        realWalks: [
+          for (final walk in backup.data.realWalks)
+            walk.copyWith(
+              photo: mapping[walk.photo] ?? '',
+              photoPending: false,
+            ),
+        ],
         pet: p.copyWith(
           photo: mapping[p.photo] ?? '',
           pixelPhoto: mapping[p.pixelPhoto] ?? '',

@@ -1,24 +1,59 @@
 import '../models/saved_place.dart';
+import '../core/walk_rules.dart';
+import '../models/exploration_stamp.dart';
+import 'exploration_catalog.dart';
 import 'package:flutter/foundation.dart';
 import '../models/app_data.dart';
 import '../models/walk_data.dart';
 import '../models/catalog.dart';
 import 'local_repository.dart';
+import 'media_store.dart';
 
 class RewardPolicy {
-  static const base = 20,
-      park = 30,
-      minSeconds = 60,
-      minMeters = 100.0,
-      dailyCap = 120,
-      experience = 20;
+  static const base = WalkRules.basePoints,
+      park = WalkRules.visitPoints,
+      minSeconds = WalkRules.minimumSeconds,
+      minMeters = WalkRules.minimumMeters,
+      dailyCap = WalkRules.dailyPointCap,
+      experience = WalkRules.walkXp;
   static String day(DateTime value) =>
       '${value.year}-${value.month}-${value.day}';
+
+  /// Upper bound for one park in the next qualifying walk. The walk's base
+  /// reward is settled first; other confirmed visits can reduce this amount.
+  static int availableVisitPoints(AppData data, PlaceInfo place, DateTime now) {
+    final today = day(now);
+    if (!place.rewardEligible || data.rewardedPlaces[place.id] == today)
+      return 0;
+    return (dailyCap - (data.dailyRewards[today] ?? 0) - base).clamp(0, park);
+  }
 }
 
 class AppController extends ChangeNotifier {
   final AppRepository repository;
-  AppController(this.repository);
+  final MediaStore media;
+  final Future<ExplorationCatalog> Function() _explorationLoader;
+  AppController(
+    this.repository, {
+    Future<ExplorationCatalog> Function()? explorationLoader,
+    MediaStore? media,
+  }) : media = media ?? MediaStore.instance,
+       _explorationLoader = explorationLoader ?? ExplorationCatalog.load;
+  Future<void>? _explorationLoading;
+  ExplorationCatalog explorationCatalog = ExplorationCatalog([]);
+  String? explorationError;
+  Future<void> loadExploration() => _explorationLoading ??= _readExploration()
+      .whenComplete(() => _explorationLoading = null);
+  Future<void> _readExploration() async {
+    try {
+      explorationCatalog = await _explorationLoader();
+      explorationError = null;
+    } catch (_) {
+      explorationError = '탐험 자료를 읽지 못했어요. 다시 시도해 주세요.';
+    }
+    changed();
+  }
+
   AppData data = AppData();
   bool loading = true;
   int _writes = 0;
@@ -130,7 +165,7 @@ class AppController extends ChangeNotifier {
         owned: {...d.owned, id},
         furniture: {
           ...d.furniture,
-          id: [.75, .65],
+          id: id == 'poster' ? [.26, .12] : [.75, .65],
         },
         wallet: [
           WalletEntry('${item.name} 구매', -item.price, DateTime.now()),
@@ -157,6 +192,13 @@ class AppController extends ChangeNotifier {
       update((d) => d.copyWith(draft: draft));
   Future<bool> discardDraft() => update((d) => d.copyWith(clearDraft: true));
   Future<WalkRecord?> finishWalk(WalkDraft draft, DateTime now) async {
+    final pendingCatalog = _explorationLoading;
+    if (pendingCatalog != null &&
+        draft.visits.any(
+          (v) => ExplorationCatalog.pilotPlaceIds.contains(v.id),
+        )) {
+      await pendingCatalog;
+    }
     WalkRecord? result;
     await update((d) {
       final existing = d.realWalks.where((e) => e.id == draft.id).firstOrNull;
@@ -176,8 +218,25 @@ class AppController extends ChangeNotifier {
       final base = qualifying ? remaining.clamp(0, RewardPolicy.base) : 0;
       remaining -= base;
       final confirmed = <Visit>[];
+      final stamps = {...d.exploration};
+      for (final target in explorationCatalog.targets) {
+        if (!qualifying || stamps.containsKey(target.id)) continue;
+        final visit = draft.visits
+            .where(
+              (v) =>
+                  v.id == target.place.id &&
+                  !v.time.isBefore(draft.startedAt) &&
+                  !v.time.isAfter(now),
+            )
+            .firstOrNull;
+        if (visit != null)
+          stamps[target.id] = ExplorationStamp(draft.id, visit.time);
+      }
       final ledger = {...d.rewardedPlaces};
       for (final visit in draft.visits) {
+        // Curated KTO attractions earn a collection stamp, not an additional
+        // duplicate park payment when a city-park record also exists nearby.
+        if (ExplorationCatalog.pilotPlaceIds.contains(visit.id)) continue;
         if (!qualifying || remaining <= 0 || ledger[visit.id] == day) continue;
         final points = remaining.clamp(0, RewardPolicy.park);
         remaining -= points;
@@ -188,6 +247,7 @@ class AppController extends ChangeNotifier {
           xp = qualifying && base > 0 ? RewardPolicy.experience : 0;
       final record = WalkRecord(
         id: draft.id,
+        petName: d.pet?.name ?? '',
         startedAt: draft.startedAt,
         endedAt: now,
         seconds: draft.seconds,
@@ -198,6 +258,7 @@ class AppController extends ChangeNotifier {
       );
       result = record;
       return d.copyWith(
+        exploration: stamps,
         coins: d.coins + points,
         xp: d.xp + xp,
         realWalks: [record, ...d.realWalks],
@@ -212,12 +273,89 @@ class AppController extends ChangeNotifier {
     return result;
   }
 
-  Future<bool> deleteWalk(String id) => update(
-    (d) => d.copyWith(realWalks: d.realWalks.where((w) => w.id != id).toList()),
+  Future<void> _cleanWalkPhotos(Iterable<String> names) async {
+    for (final name in names.toSet()) {
+      if (name.isEmpty || data.photoNames.contains(name)) continue;
+      try {
+        await media.delete(name);
+      } catch (_) {
+        /* Retry on backup media cleanup. */
+      }
+    }
+  }
+
+  Future<bool> setWalkPhoto(String id, String photo) async {
+    if (photo.isNotEmpty &&
+        !RegExp(r'^[a-zA-Z0-9_-]+\.(jpg|png|jpeg)$').hasMatch(photo))
+      return false;
+    String old = '';
+    final saved = await _editWalk(id, (walk) {
+      old = walk.photo;
+      return walk.copyWith(photo: photo, photoPending: false);
+    });
+    if (saved) await _cleanWalkPhotos([old]);
+    return saved;
+  }
+
+  Future<bool> setWalkPhotoPending(String id, bool pending) => _editWalk(
+    id,
+    (walk) => walk.copyWith(photoPending: pending),
+    clearOtherPhotoPending: pending,
   );
-  Future<bool> deleteAllLocationData() => update(
-    (d) => d.copyWith(realWalks: [], clearDraft: true, rewardedPlaces: {}),
-  );
+
+  Future<bool> _editWalk(
+    String id,
+    WalkRecord Function(WalkRecord) edit, {
+    bool clearOtherPhotoPending = false,
+  }) async {
+    bool found = false;
+    final saved = await update((d) {
+      final index = d.realWalks.indexWhere((w) => w.id == id);
+      if (index < 0) return d;
+      found = true;
+      final walks = [
+        for (final walk in d.realWalks)
+          if (clearOtherPhotoPending && walk.id != id && walk.photoPending)
+            walk.copyWith(photoPending: false)
+          else
+            walk,
+      ];
+      walks[index] = edit(walks[index]);
+      return d.copyWith(realWalks: walks);
+    });
+    return saved && found;
+  }
+
+  Future<bool> deleteWalk(String id) async {
+    final photos = <String>[];
+    final saved = await update((d) {
+      photos.addAll(d.realWalks.where((w) => w.id == id).map((w) => w.photo));
+      return d.copyWith(
+        realWalks: d.realWalks.where((w) => w.id != id).toList(),
+        exploration: Map.fromEntries(
+          d.exploration.entries.where((e) => e.value.walkId != id),
+        ),
+      );
+    });
+    if (saved) await _cleanWalkPhotos(photos);
+    return saved;
+  }
+
+  Future<bool> deleteAllLocationData() async {
+    final photos = <String>[];
+    final saved = await update((d) {
+      photos.addAll(d.realWalks.map((w) => w.photo));
+      return d.copyWith(
+        realWalks: [],
+        clearDraft: true,
+        rewardedPlaces: {},
+        exploration: {},
+      );
+    });
+    if (saved) await _cleanWalkPhotos(photos);
+    return saved;
+  }
+
   Future<bool> toggleSavedPlace(PlaceInfo place) => update((d) {
     final saved = {...d.savedPlaces};
     if (saved.containsKey(place.id)) {

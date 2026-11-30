@@ -5,6 +5,7 @@ const forest = Color(0xFF205C40),
     ink = Color(0xFF252525);
 
 IconData placeCategoryIcon(String category) => switch (category) {
+  'memory' => Icons.photo_camera_outlined,
   'park' => Icons.park_outlined,
   'cafe' => Icons.local_cafe_outlined,
   'restaurant' => Icons.restaurant_outlined,
@@ -17,8 +18,48 @@ IconData placeCategoryIcon(String category) => switch (category) {
 const paper = Color(0xFFFFFEFB),
     canvas = Color(0xFFF6F8F5),
     mist = Color(0xFFEDF4EC),
-    mutedInk = Color(0xFF657167),
+    mutedInk = Color(0xFF5E6B61),
     hairline = Color(0xFFE2E9E1);
+
+const controlBorder = Color(0xFF768479),
+    successTone = forest,
+    warningTone = Color(0xFF805615),
+    errorTone = Color(0xFFA12D2D);
+
+abstract final class AppSpace {
+  static const xs = 4.0,
+      sm = 8.0,
+      md = 12.0,
+      lg = 16.0,
+      page = 20.0,
+      xl = 24.0,
+      section = 32.0;
+}
+
+abstract final class AppRadius {
+  static const control = 18.0, card = 18.0, room = 26.0, sheet = 24.0;
+}
+
+abstract final class AppIconSize {
+  static const small = 18.0, inline = 20.0, standard = 24.0, feature = 28.0;
+}
+
+/// Keeps short Korean filter captions readable during web font fallback too.
+class AppChipLabel extends StatelessWidget {
+  final String text;
+  const AppChipLabel(this.text, {super.key});
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(
+      minWidth:
+          MediaQuery.textScalerOf(
+            context,
+          ).scale(Theme.of(context).chipTheme.labelStyle?.fontSize ?? 13) *
+          text.runes.length,
+    ),
+    child: Text(text, softWrap: false, textAlign: TextAlign.center),
+  );
+}
 
 ThemeData mungcationTheme() {
   final base = ThemeData(
@@ -27,13 +68,24 @@ ThemeData mungcationTheme() {
     colorScheme: ColorScheme.fromSeed(
       seedColor: forest,
       primary: forest,
+      secondary: const Color(0xFF596B55),
+      error: errorTone,
       surface: paper,
     ),
   );
   final rounded = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(18),
+    borderRadius: BorderRadius.circular(AppRadius.control),
   );
   return base.copyWith(
+    materialTapTargetSize: MaterialTapTargetSize.padded,
+    visualDensity: VisualDensity.standard,
+    iconTheme: const IconThemeData(size: AppIconSize.standard, color: forest),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+    ),
     textTheme: base.textTheme.copyWith(
       headlineMedium: base.textTheme.headlineMedium!.copyWith(
         fontSize: 25,
@@ -59,13 +111,23 @@ ThemeData mungcationTheme() {
         height: 1.5,
         color: ink,
       ),
+      bodySmall: base.textTheme.bodySmall!.copyWith(
+        fontSize: 12,
+        height: 1.5,
+        color: mutedInk,
+      ),
+      labelLarge: base.textTheme.labelLarge!.copyWith(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: forest,
+      ),
     ),
     cardTheme: CardThemeData(
       color: paper,
       elevation: 0,
       margin: const EdgeInsets.symmetric(vertical: 5),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         side: const BorderSide(color: hairline),
       ),
     ),
@@ -83,7 +145,7 @@ ThemeData mungcationTheme() {
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(48, 48),
         shape: rounded,
-        side: const BorderSide(color: hairline),
+        side: const BorderSide(color: controlBorder),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
@@ -92,22 +154,22 @@ ThemeData mungcationTheme() {
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       hintStyle: const TextStyle(color: mutedInk, fontSize: 14),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: hairline),
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        borderSide: const BorderSide(color: controlBorder),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: hairline),
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        borderSide: const BorderSide(color: controlBorder),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         borderSide: const BorderSide(color: forest, width: 1.5),
       ),
     ),
     chipTheme: ChipThemeData(
       backgroundColor: paper,
       selectedColor: mist,
-      side: const BorderSide(color: hairline),
+      side: const BorderSide(color: controlBorder),
       shape: const StadiumBorder(),
       labelStyle: base.textTheme.labelLarge!.copyWith(
         fontSize: 13,

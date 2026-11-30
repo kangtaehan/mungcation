@@ -7,9 +7,66 @@ import 'package:mungcation/models/app_data.dart';
 import 'package:mungcation/models/walk_data.dart';
 import 'package:mungcation/services/app_controller.dart';
 import 'package:mungcation/services/walk_session.dart';
+import 'package:mungcation/services/media_store.dart';
+import 'package:mungcation/widgets/walk_memory_panel.dart';
 import 'controller_test.dart' show MemoryRepository;
 
+class RecoveryProbe extends MediaStore {
+  int calls = 0;
+  @override
+  Future<String?> recoverLostPhoto() async {
+    calls++;
+    throw StateError('Test-only native media probe');
+  }
+}
+
 void main() {
+  testWidgets('walk memories never invoke native photo recovery in a browser', (
+    tester,
+  ) async {
+    final now = DateTime(2026, 11, 30);
+    final record = WalkRecord(
+      id: 'web-photo-guard',
+      startedAt: now,
+      endedAt: now,
+      seconds: 120,
+      points: 0,
+      xp: 0,
+      samples: [],
+      visits: [],
+      photoPending: true,
+    );
+    final media = RecoveryProbe();
+    final app = AppController(
+      MemoryRepository(AppData(realWalks: [record])),
+      media: media,
+    );
+    await app.load();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: WalkMemoryPanel(
+              record: record,
+              controller: app,
+              offerPhoto: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(media.calls, kIsWeb ? 0 : 1);
+    if (kIsWeb) {
+      expect(find.text('사진 촬영·복구는 모바일 앱에서 이용해 주세요.'), findsOneWidget);
+      expect(find.text('추억 사진 찍기'), findsNothing);
+      expect(find.byType(BottomSheet), findsNothing);
+    }
+    expect(app.data.realWalks.single.id, record.id);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    app.dispose();
+  });
   testWidgets('photo actions respect platform support', (tester) async {
     // This test checks platform capabilities, not scrolling. Keep the photo
     // controls mounted in both VM and browser font/layout environments.

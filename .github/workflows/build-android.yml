@@ -1,11 +1,7 @@
-name: Build Android APK
+name: Manual Android APK
 
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches:
-      - main
+  # Automatic PR/main verification lives in ci.yml. Keep this manual build.
   workflow_dispatch:
 
 permissions:
@@ -51,12 +47,6 @@ jobs:
 
       - name: Build debug APK
         run: python3 tool/build_release.py apk
-
-      - name: Build web app
-        run: python3 tool/build_release.py web
-
-      - name: Test web support in Chrome
-        run: flutter test --platform chrome test/platform_support_test.dart test/place_name_display_test.dart
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

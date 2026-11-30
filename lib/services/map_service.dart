@@ -1,5 +1,13 @@
 import 'package:flutter/services.dart';
 import '../models/walk_data.dart';
+import '../models/pedestrian_route_options.dart';
+
+abstract interface class SafetyRouteProvider {
+  Future<PedestrianRouteOptions> safetyDirections(
+    GeoSample start,
+    PlaceInfo end,
+  );
+}
 
 abstract interface class MapService {
   Future<List<PlaceInfo>> search(String query, GeoSample? center);

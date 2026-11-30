@@ -8,6 +8,7 @@ import '../models/walk_data.dart';
 import '../services/android_map_configuration.dart';
 import '../services/source_link.dart';
 import 'map_explorer_layout.dart';
+import 'map_place_groups.dart';
 
 class TrackOverlays {
   final List<List<GeoSample>> segments;
@@ -266,100 +267,145 @@ class _AndroidWalkMapState extends State<AndroidWalkMap> {
                         ),
                     ],
                   ),
-                  MarkerLayer(
-                    rotate: true,
-                    markers: [
-                      for (final paw in overlays.footprints)
-                        Marker(
-                          point: point(paw),
-                          width: 20,
-                          height: 20,
-                          child: const IgnorePointer(
-                            child: Icon(
-                              Icons.pets,
-                              size: 17,
-                              color: Color(0xFFB8794E),
-                            ),
-                          ),
-                        ),
-                      for (final paw in routePaws)
-                        Marker(
-                          point: point(paw),
-                          width: 18,
-                          height: 18,
-                          child: const IgnorePointer(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Color(0xCCFFF8E9),
-                                shape: BoxShape.circle,
+                  Builder(
+                    builder: (context) {
+                      final camera = MapCamera.of(context);
+                      final validPlaces = widget.places
+                          .where((p) => p.location.valid)
+                          .toList();
+                      final groups = groupMapPlaces(
+                        validPlaces,
+                        validPlaces
+                            .map(
+                              (p) => camera.latLngToScreenOffset(
+                                point(p.location),
                               ),
-                              child: Icon(Icons.pets, size: 12, color: forest),
+                            )
+                            .toList(),
+                        width: markerWidth + 8,
+                        viewport: Offset.zero & camera.nonRotatedSize,
+                        height: MediaQuery.textScalerOf(context).scale(110),
+                      );
+                      return MarkerLayer(
+                        rotate: true,
+                        markers: [
+                          for (final paw in overlays.footprints)
+                            Marker(
+                              point: point(paw),
+                              width: 20,
+                              height: 20,
+                              child: const IgnorePointer(
+                                child: Icon(
+                                  Icons.pets,
+                                  size: 17,
+                                  color: Color(0xFFB8794E),
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                      if (widget.current?.valid == true)
-                        Marker(
-                          point: point(widget.current!),
-                          width: 48,
-                          height: 48,
-                          child: Semantics(
-                            label: '마지막으로 받은 위치',
-                            child: TweenAnimationBuilder<double>(
-                              key: ValueKey(widget.current!.time),
-                              tween: Tween(begin: .82, end: 1),
-                              duration: const Duration(milliseconds: 550),
-                              curve: Curves.elasticOut,
-                              builder: (context, scale, child) =>
-                                  Transform.scale(scale: scale, child: child),
-                              child: const DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: Color(0xFFFFF4D8),
-                                  shape: BoxShape.circle,
-                                  border: Border.fromBorderSide(
-                                    BorderSide(color: Colors.white, width: 3),
+                          for (final paw in routePaws)
+                            Marker(
+                              point: point(paw),
+                              width: 18,
+                              height: 18,
+                              child: const IgnorePointer(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: Color(0xCCFFF8E9),
+                                    shape: BoxShape.circle,
                                   ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Color(0x66205C40),
-                                      offset: Offset(3, 4),
+                                  child: Icon(
+                                    Icons.pets,
+                                    size: 12,
+                                    color: forest,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (widget.current?.valid == true)
+                            Marker(
+                              point: point(widget.current!),
+                              width: 48,
+                              height: 48,
+                              child: Semantics(
+                                label: '마지막으로 받은 위치',
+                                child: TweenAnimationBuilder<double>(
+                                  key: ValueKey(widget.current!.time),
+                                  tween: Tween(begin: .82, end: 1),
+                                  duration: const Duration(milliseconds: 550),
+                                  curve: Curves.elasticOut,
+                                  builder: (context, scale, child) =>
+                                      Transform.scale(
+                                        scale: scale,
+                                        child: child,
+                                      ),
+                                  child: const DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: Color(0xFFFFF4D8),
+                                      shape: BoxShape.circle,
+                                      border: Border.fromBorderSide(
+                                        BorderSide(
+                                          color: Colors.white,
+                                          width: 3,
+                                        ),
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Color(0x66205C40),
+                                          offset: Offset(3, 4),
+                                        ),
+                                      ],
                                     ),
-                                  ],
-                                ),
-                                child: CustomPaint(
-                                  painter: PixelDogMarkerPainter(),
+                                    child: CustomPaint(
+                                      painter: PixelDogMarkerPainter(),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ),
-                      for (final place in widget.places.where(
-                        (p) => p.location.valid,
-                      ))
-                        Marker(
-                          point: point(place.location),
-                          width: markerWidth,
-                          height: PixelPlaceMarker.heightFor(
-                            context,
-                            place,
-                            widget.placeLabels[place.id],
-                            markerWidth,
-                          ),
-                          alignment: Alignment.bottomCenter,
-                          child: GestureDetector(
-                            onTap: () => widget.onPlace?.call(place.id),
-                            child: Semantics(
-                              label:
-                                  '${place.displayName}, ${place.rewardEligible ? '공원 방문 최대 30포인트' : '장소 상세'}',
-                              button: true,
-                              child: PixelPlaceMarker(
-                                place: place,
-                                width: markerWidth,
-                                subtitle: widget.placeLabels[place.id],
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
+                          for (final group in groups)
+                            if (group.members.length > 1)
+                              Marker(
+                                point: point(group.members.first.location),
+                                width: 112,
+                                height: 52,
+                                child: MapPlaceGroupButton(
+                                  count: group.members.length,
+                                  onTap: () => showMapPlaceGroup(
+                                    context,
+                                    group.members,
+                                    onPlace: widget.onPlace,
+                                  ),
+                                ),
+                              )
+                            else
+                              for (final place in group.members)
+                                Marker(
+                                  point: point(place.location),
+                                  width: markerWidth,
+                                  height: PixelPlaceMarker.heightFor(
+                                    context,
+                                    place,
+                                    widget.placeLabels[place.id],
+                                    markerWidth,
+                                  ),
+                                  alignment: Alignment.bottomCenter,
+                                  child: GestureDetector(
+                                    onTap: () => widget.onPlace?.call(place.id),
+                                    child: Semantics(
+                                      label:
+                                          '${place.displayName}, ${place.rewardEligible ? '공원 방문 최대 30포인트' : '장소 상세'}',
+                                      button: true,
+                                      child: PixelPlaceMarker(
+                                        place: place,
+                                        width: markerWidth,
+                                        subtitle: widget.placeLabels[place.id],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                        ],
+                      );
+                    },
                   ),
                 ],
               ),
@@ -511,6 +557,7 @@ class _BasemapTilesState extends State<_BasemapTiles> {
 }
 
 enum PixelPlaceKind {
+  memory,
   park,
   cafe,
   hospital,
@@ -523,6 +570,7 @@ enum PixelPlaceKind {
 
 PixelPlaceKind pixelPlaceKind(PlaceInfo place) {
   final explicit = switch (place.category) {
+    'memory' => PixelPlaceKind.memory,
     'park' => PixelPlaceKind.park,
     'cafe' => PixelPlaceKind.cafe,
     'restaurant' => PixelPlaceKind.restaurant,
@@ -614,6 +662,7 @@ class PixelPlaceMarker extends StatelessWidget {
     final kind = pixelPlaceKind(place);
     final detail = place.mapSubtitle(subtitle);
     final (icon, color) = switch (kind) {
+      PixelPlaceKind.memory => (Icons.photo_camera_outlined, forest),
       PixelPlaceKind.park => (Icons.park, const Color(0xFF28734E)),
       PixelPlaceKind.cafe => (Icons.local_cafe, const Color(0xFFB8794E)),
       PixelPlaceKind.hospital => (

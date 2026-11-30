@@ -6,7 +6,8 @@ import '../widgets/pet_room.dart';
 
 class RoomEditor extends StatefulWidget {
   final AppController controller;
-  const RoomEditor({super.key, required this.controller});
+  final VoidCallback? onShop;
+  const RoomEditor({super.key, required this.controller, this.onShop});
   @override
   State<RoomEditor> createState() => _RoomEditorState();
 }
@@ -45,14 +46,23 @@ class _RoomEditorState extends State<RoomEditor> {
                   ? null
                   : (v) => setState(() {
                       if (v) {
-                        layout[item.id] = [.7, .65];
+                        layout[item.id] = item.id == 'poster'
+                            ? [.26, .12]
+                            : [.7, .65];
                       } else {
                         layout.remove(item.id);
                       }
                     }),
             ),
-          if (!furnitureCatalog.any((e) => d.owned.contains(e.id)))
-            const Text('상점에서 소품을 구매하면 배치할 수 있어요.'),
+          if (!furnitureCatalog.any((e) => d.owned.contains(e.id))) ...[
+            const Text('아직 배치할 소품이 없어요. 상점에서 마음에 드는 소품을 골라 보세요.'),
+            if (widget.onShop != null)
+              OutlinedButton.icon(
+                onPressed: widget.onShop,
+                icon: const Icon(Icons.storefront_outlined),
+                label: const Text('소품 상점 보기'),
+              ),
+          ],
           const SizedBox(height: 16),
           FilledButton(
             onPressed: saving

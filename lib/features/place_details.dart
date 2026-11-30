@@ -7,6 +7,7 @@ import '../services/app_controller.dart';
 import '../services/map_service.dart';
 import '../widgets/pet_admission_panel.dart';
 import '../widgets/outing_checklist.dart';
+import 'history_page.dart';
 
 class PlaceDetails extends StatefulWidget {
   final PlaceInfo place;
@@ -98,6 +99,14 @@ class _PlaceDetailsBody extends StatelessWidget {
         listenable: controller,
         builder: (context, _) {
           final saved = controller.data.savedPlaces[place.id];
+          final now = DateTime.now();
+          final visitPoints = RewardPolicy.availableVisitPoints(
+            controller.data,
+            place,
+            now,
+          );
+          final claimedToday =
+              controller.data.rewardedPlaces[place.id] == RewardPolicy.day(now);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -107,10 +116,85 @@ class _PlaceDetailsBody extends StatelessWidget {
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
               const SizedBox(height: 12),
+              for (final walk in controller.data.realWalks.where(
+                (w) =>
+                    w.photo.isNotEmpty && w.visits.any((v) => v.id == place.id),
+              ))
+                ListTile(
+                  leading: const Icon(Icons.photo_camera_outlined),
+                  title: Text(walk.memoryCaption),
+                  subtitle: const Text('이 장소의 방문 인증 기록에 연결된 추억'),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          WalkResultPage(record: walk, controller: controller),
+                    ),
+                  ),
+                ),
               Text(place.address.isEmpty ? '주소 정보 없음' : place.address),
               Text('전화: ${place.phone.isEmpty ? '정보 없음' : place.phone}'),
               Text(
                 '영업시간: ${place.admission?.openingHours.isNotEmpty == true ? '${place.admission!.openingHours} (자료 기준)' : '매장 확인 필요'}',
+              ),
+              const SizedBox(height: 20),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (onRoute != null)
+                    FilledButton(
+                      onPressed: resolving ? null : () => onRoute!(place),
+                      child: const Text('여기까지 도보 경로'),
+                    ),
+                  OutlinedButton(
+                    onPressed: () async {
+                      try {
+                        await maps.openPlace(place);
+                      } catch (_) {
+                        if (context.mounted)
+                          feedback(context, '지도 앱을 열지 못했어요.');
+                      }
+                    },
+                    child: const Text('지도 앱에서 확인'),
+                  ),
+                  if (place.phone.isNotEmpty)
+                    TextButton.icon(
+                      onPressed: () async {
+                        try {
+                          await Clipboard.setData(
+                            ClipboardData(text: place.phone),
+                          );
+                          if (context.mounted)
+                            feedback(context, '전화번호를 복사했어요.');
+                        } catch (_) {
+                          if (context.mounted)
+                            feedback(context, '전화번호를 복사하지 못했어요.');
+                        }
+                      },
+                      icon: const Icon(Icons.copy),
+                      label: const Text('전화번호 복사'),
+                    ),
+                  if (place.address.isNotEmpty)
+                    TextButton.icon(
+                      icon: const Icon(Icons.copy_outlined),
+                      label: const Text('주소 복사'),
+                      onPressed: () async {
+                        try {
+                          await Clipboard.setData(
+                            ClipboardData(
+                              text: '${place.displayName}\n${place.address}',
+                            ),
+                          );
+                          if (context.mounted)
+                            feedback(context, '장소 이름과 주소를 복사했어요.');
+                        } catch (_) {
+                          if (context.mounted)
+                            feedback(context, '주소를 복사하지 못했어요.');
+                        }
+                      },
+                    ),
+                ],
               ),
               const Divider(),
               if (failed) ...[
@@ -219,71 +303,25 @@ class _PlaceDetailsBody extends StatelessWidget {
                   ),
                 ),
               if (place.rewardEligible)
-                const Padding(
-                  padding: EdgeInsets.only(top: 12),
-                  child: Text(
-                    '공원 방문 보상은 정확한 GPS와 체류 시간으로 자동 인증해요. 지도 핀에 접근하기 위해 위험하거나 출입이 제한된 곳에 들어가지 마세요.',
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        claimedToday
+                            ? '오늘 이 장소의 방문 보상을 이미 받았어요.'
+                            : visitPoints == 0
+                            ? '오늘 방문 보상 잔여 한도가 없어요.'
+                            : '다음 유효 산책에서 방문 보상 최대 +${visitPoints}P',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const Text(
+                        '100m·1분 이상 산책의 기본 보상을 먼저 반영한 예상 상한이에요. 정확한 GPS·체류 시간과 다른 방문 보상을 함께 확인한 뒤 종료 시 지급해요. 위험하거나 출입이 제한된 곳에는 들어가지 마세요.',
+                      ),
+                    ],
                   ),
                 ),
-              const SizedBox(height: 20),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  if (onRoute != null)
-                    FilledButton(
-                      onPressed: resolving ? null : () => onRoute!(place),
-                      child: const Text('여기까지 도보 경로'),
-                    ),
-                  OutlinedButton(
-                    onPressed: () async {
-                      try {
-                        await maps.openPlace(place);
-                      } catch (_) {
-                        if (context.mounted)
-                          feedback(context, '지도 앱을 열지 못했어요.');
-                      }
-                    },
-                    child: const Text('지도 앱에서 확인'),
-                  ),
-                  if (place.phone.isNotEmpty)
-                    TextButton.icon(
-                      onPressed: () async {
-                        try {
-                          await Clipboard.setData(
-                            ClipboardData(text: place.phone),
-                          );
-                          if (context.mounted)
-                            feedback(context, '전화번호를 복사했어요.');
-                        } catch (_) {
-                          if (context.mounted)
-                            feedback(context, '전화번호를 복사하지 못했어요.');
-                        }
-                      },
-                      icon: const Icon(Icons.copy),
-                      label: const Text('전화번호 복사'),
-                    ),
-                  if (place.address.isNotEmpty)
-                    TextButton.icon(
-                      icon: const Icon(Icons.copy_outlined),
-                      label: const Text('주소 복사'),
-                      onPressed: () async {
-                        try {
-                          await Clipboard.setData(
-                            ClipboardData(
-                              text: '${place.displayName}\n${place.address}',
-                            ),
-                          );
-                          if (context.mounted)
-                            feedback(context, '장소 이름과 주소를 복사했어요.');
-                        } catch (_) {
-                          if (context.mounted)
-                            feedback(context, '주소를 복사하지 못했어요.');
-                        }
-                      },
-                    ),
-                ],
-              ),
             ],
           );
         },

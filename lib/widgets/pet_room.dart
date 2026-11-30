@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'dart:math' as math;
 import 'pet_photo.dart';
+import '../core/ui.dart' show AppRadius;
 
 class PetRoom extends StatefulWidget {
   final String equipped, name;
@@ -40,7 +41,7 @@ class _PetRoomState extends State<PetRoom> with SingleTickerProviderStateMixin {
     child: GestureDetector(
       onTap: () => reaction.forward(from: 0),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(AppRadius.room),
         child: AspectRatio(
           aspectRatio: 869 / 515,
           child: Stack(
@@ -108,10 +109,13 @@ class _PetRoomState extends State<PetRoom> with SingleTickerProviderStateMixin {
                             entry.value[1].clamp(0, .75) *
                             constraints.maxHeight,
                         child: Semantics(
+                          container: true,
                           label: entry.key == 'plant'
                               ? '초록 화분'
                               : entry.key == 'bed'
                               ? '포근 침대'
+                              : entry.key == 'poster'
+                              ? '산책 발자국 액자'
                               : '놀이 공',
                           child: GestureDetector(
                             onPanUpdate: widget.onMove == null
@@ -186,6 +190,11 @@ class AccessoryPainter extends CustomPainter {
         gold = Color(0xFFE8B85B),
         green = Color(0xFF205C40);
     switch (item) {
+      case 'vest':
+        block(377, 302, 99, 88, dark);
+        block(383, 308, 87, 76, green);
+        block(407, 308, 8, 76, gold);
+        block(433, 336, 22, 19, const Color(0xFF7AAB80));
       case 'cap':
         block(365, 156, 89, 24, dark);
         block(376, 130, 66, 28, dark);
@@ -320,6 +329,14 @@ class FurniturePainter extends CustomPainter {
         brown = Color(0xFFB77F50),
         gold = Color(0xFFE8B85B);
     switch (id) {
+      case 'poster':
+        r(10, 5, 80, 85, brown);
+        r(17, 12, 66, 71, const Color(0xFFF5EBDD));
+        r(37, 48, 29, 23, green);
+        r(23, 32, 13, 16, green);
+        r(40, 25, 13, 16, green);
+        r(58, 28, 13, 16, green);
+        r(73, 39, 10, 15, green);
       case 'plant':
         r(30, 55, 45, 40, brown);
         r(48, 15, 10, 45, green);

@@ -5,13 +5,20 @@ import 'map_service.dart';
 import 'national_park_map_service.dart';
 import 'national_park_catalog.dart';
 import 'pet_place_catalog.dart';
+import '../models/pedestrian_route_options.dart';
+import 'osm_pedestrian_service.dart';
 
 class PetFriendlyMapService
-    implements MapService, PlaceAdmissionResolver, NearbyPlaceProvider {
+    implements
+        MapService,
+        PlaceAdmissionResolver,
+        NearbyPlaceProvider,
+        SafetyRouteProvider {
   final MapService delegate;
   final Future<PetPlaceCatalog> Function() loadPlaces;
   final Future<PetFoodRegistry> Function() loadRegistry;
   final Future<NationalParkCatalog> Function() loadParks;
+  final SafetyRouteProvider safetyProvider;
   Future<NationalParkCatalog>? _parks;
   Future<PetPlaceCatalog>? _places;
   Future<PetFoodRegistry>? _registry;
@@ -20,9 +27,17 @@ class PetFriendlyMapService
     Future<PetPlaceCatalog> Function()? loadPlaces,
     Future<PetFoodRegistry> Function()? loadRegistry,
     Future<NationalParkCatalog> Function()? loadParks,
+    SafetyRouteProvider? safetyProvider,
   }) : loadPlaces = loadPlaces ?? PetPlaceCatalog.load,
        loadRegistry = loadRegistry ?? PetFoodRegistry.load,
-       loadParks = loadParks ?? NationalParkCatalog.load;
+       loadParks = loadParks ?? NationalParkCatalog.load,
+       safetyProvider = safetyProvider ?? OsmPedestrianService();
+
+  @override
+  Future<PedestrianRouteOptions> safetyDirections(
+    GeoSample start,
+    PlaceInfo end,
+  ) => safetyProvider.safetyDirections(start, end);
 
   @override
   Future<List<PlaceInfo>> discoverNearby(GeoSample center) async {
@@ -240,6 +255,7 @@ class PetFriendlyMapService
   @override
   Future<void> openPlace(PlaceInfo place) => delegate.openPlace(place);
   void close() {
+    if (safetyProvider case final OsmPedestrianService service) service.close();
     if (delegate case final NationalParkMapService service) {
       service.close();
     } else if (delegate case final AndroidMapService service) {

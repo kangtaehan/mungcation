@@ -62,6 +62,27 @@ class _MapExplorerLayoutState extends State<MapExplorerLayout> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
+      // A draggable sheet cannot retain a useful handle + body when a short
+      // landscape window or the keyboard leaves very little vertical space.
+      if (constraints.maxHeight < 360) {
+        return ListView(
+          key: const ValueKey('walk-details-list'),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          children: [
+            widget.search,
+            const SizedBox(height: 10),
+            widget.filters,
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 180,
+              child: MapSheetInset(bottom: 0, child: widget.map),
+            ),
+            const SizedBox(height: 12),
+            ...widget.children,
+          ],
+        );
+      }
       if (constraints.maxWidth >= 900) {
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -113,7 +134,7 @@ class _MapExplorerLayoutState extends State<MapExplorerLayout> {
           ),
           DraggableScrollableSheet(
             controller: sheet,
-            initialChildSize: .38,
+            initialChildSize: sheetFraction.clamp(.18, .9).toDouble(),
             minChildSize: .18,
             maxChildSize: .9,
             snap: true,

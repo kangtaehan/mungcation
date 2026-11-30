@@ -51,6 +51,12 @@ CI 비밀값의 조건문은 정상 워크플로에서 PR에 키를 전달하지
 - 강화 CSP에서 기존 release를 실제 Chrome으로 실행해 **18개 화면/상태·JS 예외0** 확인. 등록·저장·지도·주변 리스트·가구/기록 포함. 삽입된 인라인/외부 스크립트는 실행되지 않고 `securitypolicyviolation` 이벤트가 발생했다. 스타일 인라인과 HTTPS 지도 연결은 Flutter/지도 호환성을 위해 제한적으로 유지한다.
 - 로컬 상세 근거: `artifacts/security-{git-history,osv,maven-osv,yaml,csp-negative}.json`, `security-ui/after/verification.json`, `security-{config-verified,vercel-tests,build-tests,flutter-tests,analyze,pub-get}.log`.
 
+## 게시 확인
+
+보안 소스 커밋 `e6f3287dff27f770d035d96879466b6a934fc5b0`을 기존 `codex/mvp-review-20261201` 브랜치에 정상 push했다. [보안 정책이 반영된 Preview](https://mungcation-test-oytfjshco-kangtaehans-projects.vercel.app)는 Ready 확인을 마쳤다. 기존 Vercel 인증 보호·Git 자동 게시 제한은 유지했다.
+
+인증된 CLI로 메인·`/shop`의 200 응답과 없는 JS 자산의 404 응답을 확인했다. 세 응답 모두 저장소의 강화 CSP/Permissions-Policy와 일치하고, X-Frame-Options DENY·nosniff·HSTS가 적용돼 있다. 응답 Cookie/인증 헤더는 기록하지 않았다. `artifacts/security-remote-headers.json`에 비밀값 없는 결과만 보관한다. **CI 수정은 검토 브랜치에 있으며 main에는 아직 병합하지 않았다.** 실제 원격 CI/macOS 실행 성공과 구별한다.
+
 ## 남은 검증
 
 실제 Android/iPhone의 잠금·권한·사진·데이터 추출 방어, iOS/Android 전체 네이티브 의존성, Safari의 CSP 호환성, 공급자 키 제한, GitHub 브랜치/Environment 보호, 운영자 연락처와 서버 인증/인가·보상 검증은 추가 확인이 필요하다. 임의의 계정 생성·키 교체·보호 설정 변경·main 병합은 하지 않는다.

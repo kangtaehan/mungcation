@@ -9,6 +9,8 @@
 - 보안 계약 **5개**, 기존 Vercel 설정 **8개**, 빌드 키 분리 **5개**, 백업·사진·경로·설정 회귀 **25개 통과**. YAML 4개 파싱 및 Bash 구문 통과. 전체 포맷 **143개 변경0**, `flutter analyze` 오류 없음(17.1초). 직전 전체 Flutter 269개 결과와 이번 관련 회귀를 구별한다.
 - 강화 CSP로 기존 최종 release를 격리 실제 Chrome에 실행: **18개 화면/상태, JS 예외0**. 인라인 및 외부 스크립트 삽입 2종은 실행되지 않고 정책 위반 이벤트로 차단됐다. 실제 사용자 자료·외부 공격 서버를 사용하지 않았다. Vercel 호스팅 접속 정보에 대한 개인정보 설명을 추가했다.
 - 로컬 근거는 `artifacts/security-*`에 보관하고 공개 Git에서 제외한다. 서버 인증/보상 원장 미연결, 로컬/백업 평문, 실제 권한·Safari/iOS·전체 네이티브 의존성 및 키/저장소 관리 제한은 미검증으로 남긴다. 수정된 CI는 main에 병합 전 기본 브랜치에 적용되지 않는다. 보안 후속 Git/Preview 게시 결과는 완료 후 추가한다.
+- **후속 게시 완료:** 보안 소스 `e6f3287dff27f770d035d96879466b6a934fc5b0` 정상 push. [보안 Preview](https://mungcation-test-oytfjshco-kangtaehans-projects.vercel.app) **Preview/Ready**, 원격 빌드 2분29초. 원격 출력 검사도 통과했다. production/인증 보호/자동 게시 설정 변경 없음.
+- 메인·`/shop` **HTTP 200**, 없는 JS 자산 **404**를 확인했다. 세 응답 모두 강화 CSP와 Permissions-Policy 일치, frame DENY·nosniff·HSTS 적용. 인증/쿠키 헤더는 기록하지 않고 공개 보안 헤더만 검사했다. 로컬 `security-remote-headers.json`, `security-vercel-{deploy,inspect,build-remote}.log`. 문서 후속 커밋은 앱 코드를 바꾸지 않으므로 같은 Preview를 유지한다. main 병합·새 APK·스토어 배포는 하지 않았다.
 
 ## 기능·디자인 재평가 및 게시 준비 — 2026-12-01
 

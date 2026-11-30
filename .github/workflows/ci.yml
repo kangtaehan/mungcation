@@ -24,19 +24,19 @@ jobs:
         shell: bash
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
+      - name: Set up Java 21 for the pinned MapLibre SDK
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
           cache: gradle
 
       - name: Install Flutter 3.41.9
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version: '3.41.9'
           channel: stable
@@ -69,6 +69,7 @@ jobs:
         run: |
           set -o pipefail
           python3 tool/test_build_release.py 2>&1 | tee artifacts/ci/build-config-test.log
+          python3 tool/test_security_config.py 2>&1 | tee artifacts/ci/security-config-test.log
 
       - name: Build Android debug APK
         env:
@@ -84,7 +85,7 @@ jobs:
           fi
 
       - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mungcation-debug-apk-${{ github.run_number }}
           path: build/app/outputs/flutter-apk/app-debug.apk
@@ -93,7 +94,7 @@ jobs:
 
       - name: Upload diagnostics even when checks fail
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mungcation-ci-diagnostics-${{ github.run_number }}
           path: |
@@ -112,7 +113,7 @@ jobs:
             echo '## Mobile CI'
             echo "Result: $CI_JOB_STATUS"
             echo ''
-            echo 'Flutter 3.41.9 / Java 17'
+            echo 'Flutter 3.41.9 / Java 21'
             echo ''
             echo 'Open the failed step above for its error and stack trace.'
             echo 'Download mungcation-ci-diagnostics-${{ github.run_number }} for stage logs, coverage and available Android reports.'

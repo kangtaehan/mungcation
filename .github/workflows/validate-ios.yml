@@ -17,19 +17,21 @@ concurrency:
 jobs:
   validate:
     runs-on: macos-15
-    env:
-      VWORLD_API_KEY: ${{ secrets.VWORLD_API_KEY }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - name: Check shared VWorld release key
-        run: python3 tool/build_release.py ios-simulator --check
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version: 3.41.9
           cache: true
-      - name: Analyze, test and compile unsigned simulator app
-        run: bash tool/verify_ios.sh
+      - name: Analyze and test without repository secrets
+        run: bash tool/verify_ios.sh --checks-only
+      - name: Compile unsigned simulator app
+        env:
+          VWORLD_API_KEY: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.VWORLD_API_KEY || '' }}
+        run: bash tool/verify_ios.sh --build-only
       - name: Run native tests on an available iPhone simulator
         shell: bash
         run: |

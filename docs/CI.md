@@ -1,6 +1,8 @@
 # 모바일 CI
 
-`.github/workflows/ci.yml`은 `main` 대상 Pull Request, `main` push, 수동 실행에 반응한다. Flutter **3.41.9**, Java **17**을 사용한다. 의존성 복원 → 포맷 검사 → 정적 분석 → 단위·위젯 테스트와 커버리지 → 빌드 설정 검사 → Android debug APK 순서다. 앞 단계가 실패하면 APK를 만들지 않는다.
+`.github/workflows/ci.yml`은 `main` 대상 Pull Request, `main` push, 수동 실행에 반응한다. Flutter **3.41.9**, Java **21**을 사용한다. 고정 MapLibre 플러그인의 Java 21 컴파일 설정과 일치시킨다. 의존성 복원 → 포맷 검사 → 정적 분석 → 단위·위젯 테스트와 커버리지 → 빌드/보안 설정 검사 → Android debug APK 순서다. 앞 단계가 실패하면 APK를 만들지 않는다.
+
+2026-12-01 보안 보완: 모든 외부 Actions를 공식 태그에서 확인한 커밋 SHA에 고정하고 checkout 자격증명 보관을 껐다. iOS도 PR에는 키를 주지 않으며 분석·테스트와 키를 쓰는 빌드 단계를 분리한다. iOS/수동 Android는 키가 없으면 명시적인 keyless 검증 빌드를 사용한다. 기존 Pages 게시·자료 갱신 키는 main에서 필요한 단계에만 제공한다. 실제 macOS/원격 CI 성공과 로컬 설정 검증은 구별한다.
 
 각 명령은 `pipefail`과 `tee`로 종료 코드를 보존하면서 로그를 저장한다. GitHub Actions 실행의 실패한 단계에서 원인을 확인하고, 실행 화면 하단 Artifacts에서 `mungcation-ci-diagnostics-실행번호`를 받으면 단계별 로그와 생성된 커버리지·Android 보고서를 볼 수 있다. 검사 초기 실패 시 이후 단계의 로그는 없을 수 있다. 성공한 APK는 `mungcation-debug-apk-실행번호`에 저장하며 보관 기간은 14일이다.
 

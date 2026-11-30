@@ -22,13 +22,13 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    env:
-      VWORLD_API_KEY: ${{ secrets.VWORLD_API_KEY }}
-      TOUR_API_KEY: ${{ secrets.TOUR_API_KEY }}
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Verify park data import
         run: |
@@ -41,17 +41,21 @@ jobs:
           python3 tool/test_build_release.py
 
       - name: Check shared VWorld release key
+        env:
+          VWORLD_API_KEY: ${{ secrets.VWORLD_API_KEY }}
         run: python3 tool/build_release.py web --check
 
       - name: Refresh public place snapshots when explicitly selected
         if: inputs.refresh_data
+        env:
+          TOUR_API_KEY: ${{ secrets.TOUR_API_KEY }}
         run: |
           python3 tool/update_national_parks.py
           python3 tool/update_pet_places.py
           python3 tool/update_pet_tour.py --detail-limit 60
 
       - name: Install Flutter
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version: 3.41.9
           cache: true
@@ -77,6 +81,8 @@ jobs:
         run: flutter test --platform chrome test/platform_support_test.dart test/place_name_display_test.dart test/map_explorer_layout_test.dart test/map_location_entry_test.dart test/national_park_catalog_test.dart test/pet_admission_test.dart test/pet_place_catalog_test.dart test/pet_friendly_map_service_test.dart test/pet_admission_panel_test.dart test/pet_place_map_test.dart test/pet_place_flow_test.dart test/pet_place_data_test.dart test/vworld_configuration_test.dart test/vworld_map_test.dart test/outing_preparation_test.dart test/outing_widgets_test.dart test/place_admission_refresh_test.dart test/public_park_discovery_test.dart test/tour_catalog_integration_test.dart
 
       - name: Build web app
+        env:
+          VWORLD_API_KEY: ${{ secrets.VWORLD_API_KEY }}
         run: python3 tool/build_release.py web
 
       - name: Record the published source version
@@ -100,10 +106,10 @@ jobs:
           cmp assets/data/pet_tour_places.json build/web/assets/assets/data/pet_tour_places.json
 
       - name: Configure Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: build/web
 
@@ -116,4 +122,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

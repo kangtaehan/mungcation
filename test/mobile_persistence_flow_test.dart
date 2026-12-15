@@ -100,7 +100,7 @@ Future<void> verifyMobileFlow(
   final heart = find.descendant(of: room, matching: find.byType(Opacity)).last;
   expect(tester.widget<Opacity>(heart).opacity, greaterThan(0));
   await tester.pumpAndSettle();
-  for (final tab in ['상점', '마이', '홈']) {
+  for (final tab in ['아이템 상점', '마이', '홈']) {
     await tester.tap(find.text(tab));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

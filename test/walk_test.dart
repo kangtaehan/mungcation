@@ -52,6 +52,52 @@ WalkDraft makeDraft(
 );
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'pause persists the last fix even with an earlier checkpoint pending',
+    () async {
+      var now = DateTime(2026, 12, 14, 10);
+      final source = FakeLocation(GeoSample(37, 127, 5, now));
+      final repo = MemoryRepository();
+      final app = AppController(repo);
+      await app.load();
+      final session = WalkSession(app, source: source, now: () => now);
+      addTearDown(() async {
+        session.dispose();
+        app.dispose();
+        await source.events.close();
+      });
+      expect(await session.start(), isTrue);
+      final pending = session.checkpoint();
+      now = now.add(const Duration(seconds: 10));
+      expect(session.accept(GeoSample(37.0001, 127, 5, now)), isTrue);
+      await session.pause();
+      await pending;
+      expect((await repo.load()).draft!.samples.last.latitude, 37.0001);
+    },
+  );
+
+  test(
+    'late settlement and checkpoint cannot remove a newer draft or reopen a completed walk',
+    () async {
+      final now = DateTime(2026, 12, 14);
+      final repo = MemoryRepository();
+      final app = AppController(repo);
+      await app.load();
+      final first = makeDraft('first', now);
+      await app.finishWalk(first, now.add(const Duration(minutes: 2)));
+      await app.checkpoint(
+        makeDraft('next', now.add(const Duration(hours: 1))),
+      );
+      await app.finishWalk(first, now.add(const Duration(hours: 2)));
+      expect((await repo.load()).draft?.id, 'next');
+      await app.checkpoint(first);
+      final data = await repo.load();
+      expect(data.draft?.id, 'next');
+      expect(data.realWalks.length, 1);
+      expect(data.coins, 20 + RewardPolicy.base);
+      app.dispose();
+    },
+  );
   test('manual location reports whether a fresh fix was received', () async {
     final now = DateTime(2026, 11, 16, 10);
     final source = FakeLocation(GeoSample(37.5, 127, 8, now));

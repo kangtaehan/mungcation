@@ -120,7 +120,15 @@ void main() {
           expect(key.currentState!.routes.first.safetyPreferred, true);
           expect(key.currentState!.plannedRoute!.safety!.complete, true);
           expect(key.currentState!.plannedRoute!.safetyPreferred, true);
-          expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
+          // The basemap has its own attribution. Verify the route's separate
+          // source link specifically, rather than counting map credits too.
+          expect(
+            find.descendant(
+              of: find.byType(TextButton),
+              matching: find.text('© OpenStreetMap contributors'),
+            ),
+            findsOneWidget,
+          );
         }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());

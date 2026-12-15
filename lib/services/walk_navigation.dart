@@ -20,6 +20,16 @@ WalkingRoute roundTripRoute(WalkingRoute outbound, {WalkingRoute? returning}) {
         ? null
         : outbound.safety?.combine(back!.safety!),
     safetyPreferred: outbound.safetyPreferred && back?.safetyPreferred == true,
+    turns: [
+      ...outbound.turns,
+      if (back != null)
+        for (final turn in back.turns)
+          RouteTurn(
+            atMeters: outbound.meters + turn.atMeters,
+            location: turn.location,
+            instruction: turn.instruction,
+          ),
+    ],
   );
 }
 
@@ -28,12 +38,16 @@ class WalkGuidance {
   final int remainingSeconds;
   final String instruction;
   final bool offRoute;
+  final RouteTurn? nextTurn;
+  final double? turnMeters;
 
   const WalkGuidance({
     required this.remainingMeters,
     required this.remainingSeconds,
     required this.instruction,
     required this.offRoute,
+    this.nextTurn,
+    this.turnMeters,
   });
 }
 
@@ -101,6 +115,23 @@ class WalkNavigator {
             0,
             route.instructions.length - 1,
           );
+    RouteTurn? nextTurn;
+    double? turnMeters;
+    if (!offRoute && route.meters > 0 && total > 0) {
+      for (final turn in route.turns) {
+        if (!turn.location.valid ||
+            !turn.atMeters.isFinite ||
+            turn.atMeters < 0 ||
+            turn.atMeters > route.meters)
+          continue;
+        final ahead = turn.atMeters / route.meters * total - _progress;
+        if (ahead >= -5) {
+          nextTurn = turn;
+          turnMeters = math.max(0, ahead);
+          break;
+        }
+      }
+    }
     return WalkGuidance(
       remainingMeters: remaining,
       remainingSeconds: total <= 0
@@ -110,6 +141,8 @@ class WalkNavigator {
           ? '표시된 산책 경로를 따라 이동하세요.'
           : route.instructions[instructionIndex],
       offRoute: offRoute,
+      nextTurn: nextTurn,
+      turnMeters: turnMeters,
     );
   }
 }

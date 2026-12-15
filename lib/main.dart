@@ -6,10 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/ui.dart';
 import 'models/app_data.dart';
+import 'models/walk_data.dart';
 import 'services/app_controller.dart';
 import 'services/local_repository.dart';
 import 'services/web_repository.dart';
 import 'services/location_source.dart';
+import 'services/first_launch_location.dart';
 import 'services/map_service.dart';
 import 'services/national_park_map_service.dart';
 import 'services/pet_friendly_map_service.dart';
@@ -21,8 +23,10 @@ import 'features/walking_page.dart';
 import 'features/history_page.dart';
 import 'features/walk_history_page.dart';
 import 'widgets/pet_room.dart';
+import 'widgets/pet_photo.dart';
 import 'widgets/home_dashboard.dart';
 import 'widgets/adaptive_layout.dart';
+import 'widgets/motion_tab_stack.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,6 +34,7 @@ void main() {
 }
 
 class MungcationApp extends StatelessWidget {
+  final FirstLaunchLocation? firstLaunchLocation;
   final AppRepository? repository;
   final LocationSource? locationSource;
   final MapService? maps;
@@ -38,6 +43,7 @@ class MungcationApp extends StatelessWidget {
     this.repository,
     this.locationSource,
     this.maps,
+    this.firstLaunchLocation,
   });
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -69,6 +75,7 @@ class MungcationApp extends StatelessWidget {
         : child ?? const SizedBox.shrink(),
     theme: mungcationTheme(),
     home: Shell(
+      firstLaunchLocation: firstLaunchLocation,
       repository: repository ?? (kIsWeb ? WebRepository() : LocalRepository()),
       locationSource: locationSource,
       maps:
@@ -85,6 +92,7 @@ class MungcationApp extends StatelessWidget {
 }
 
 class Shell extends StatefulWidget {
+  final FirstLaunchLocation? firstLaunchLocation;
   final AppRepository repository;
   final LocationSource? locationSource;
   final MapService maps;
@@ -93,6 +101,7 @@ class Shell extends StatefulWidget {
     required this.repository,
     this.locationSource,
     required this.maps,
+    this.firstLaunchLocation,
   });
   @override
   State<Shell> createState() => _ShellState();
@@ -101,13 +110,39 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   late final AppController controller;
   late final WalkSession walk;
+  late final FirstLaunchLocation firstLaunchLocation;
   final walkingKey = GlobalKey<WalkingPageState>();
   int selected = 0;
+  bool startingFromHome = false;
+
+  Future<void> startFromHome() async {
+    if (startingFromHome) return;
+    if (walk.hasWalk) {
+      go(1);
+      return;
+    }
+    final page = walkingKey.currentState;
+    if (page == null) return;
+    setState(() => startingFromHome = true);
+    try {
+      final started = await page.begin();
+      if (!mounted || selected != 0) return;
+      if (started == true) {
+        go(1);
+      } else if (started == false && walk.error != null) {
+        feedback(context, walk.error!);
+      }
+    } finally {
+      if (mounted) setState(() => startingFromHome = false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     controller = AppController(widget.repository);
     walk = WalkSession(controller, source: widget.locationSource);
+    firstLaunchLocation = widget.firstLaunchLocation ?? FirstLaunchLocation();
     initialize();
   }
 
@@ -120,6 +155,8 @@ class _ShellState extends State<Shell> {
     // Restore an interrupted walk before optional catalog I/O. The shell can
     // already be visible once repository loading finishes.
     walk.recover();
+    await firstLaunchLocation.requestOnce(walk);
+    if (!mounted) return;
     final pendingPhoto = controller.data.realWalks
         .where((w) => w.photoPending)
         .firstOrNull;
@@ -152,6 +189,11 @@ class _ShellState extends State<Shell> {
   }
 
   void go(int n) => setState(() => selected = n);
+  void openTab(int n) {
+    go(n);
+    if (n == 1) walkingKey.currentState?.openNearbyMap();
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
@@ -197,7 +239,18 @@ class _ShellState extends State<Shell> {
         );
       if (controller.data.pet == null)
         return Scaffold(
-          body: SafeArea(child: PetEditor(controller: controller)),
+          body: SafeArea(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: .88, end: 1),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              builder: (_, opacity, child) =>
+                  Opacity(opacity: opacity, child: child),
+              child: PetEditor(controller: controller),
+            ),
+          ),
         );
       return PopScope<Object?>(
         canPop: selected == 0,
@@ -206,12 +259,24 @@ class _ShellState extends State<Shell> {
         },
         child: Scaffold(
           body: SafeArea(
-            child: IndexedStack(
+            child: MotionTabStack(
               index: selected,
-              children: [
-                HomePage(
+              eagerIndices: const {1},
+              stationaryIndices: const {1},
+              builders: [
+                (context) => HomePage(
                   data: controller.data,
-                  onGo: go,
+                  onGo: openTab,
+                  onWalk: startingFromHome ? null : startFromHome,
+                  onMemory: (record) => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => WalkResultPage(
+                        record: record,
+                        controller: controller,
+                      ),
+                    ),
+                  ),
                   onDecorate: () => Navigator.push(
                     context,
                     MaterialPageRoute<void>(
@@ -232,15 +297,16 @@ class _ShellState extends State<Shell> {
                     ),
                   ),
                 ),
-                WalkingPage(
+                (context) => WalkingPage(
                   key: walkingKey,
                   visible: selected == 1,
                   controller: controller,
                   session: walk,
                   maps: widget.maps,
                 ),
-                PhoneContent(child: ShopPage(controller: controller)),
-                PhoneContent(
+                (context) =>
+                    PhoneContent(child: ShopPage(controller: controller)),
+                (context) => PhoneContent(
                   child: ProfilePage(
                     controller: controller,
                     session: walk,
@@ -253,7 +319,7 @@ class _ShellState extends State<Shell> {
                     },
                   ),
                 ),
-                PhoneContent(
+                (context) => PhoneContent(
                   child: PlacesSearchPage(
                     visible: selected == 4,
                     onMap: (places) {
@@ -285,7 +351,7 @@ class _ShellState extends State<Shell> {
                   child: NavigationBar(
                     elevation: 0,
                     selectedIndex: selected == 4 ? 1 : selected,
-                    onDestinationSelected: go,
+                    onDestinationSelected: openTab,
                     labelBehavior:
                         NavigationDestinationLabelBehavior.alwaysShow,
                     destinations: const [
@@ -300,9 +366,9 @@ class _ShellState extends State<Shell> {
                         label: '지도',
                       ),
                       NavigationDestination(
-                        icon: Icon(Icons.storefront_outlined),
-                        selectedIcon: Icon(Icons.storefront),
-                        label: '상점',
+                        icon: Icon(Icons.shopping_bag_outlined),
+                        selectedIcon: Icon(Icons.shopping_bag),
+                        label: '아이템 상점',
                       ),
                       NavigationDestination(
                         icon: Icon(Icons.person_outline),
@@ -321,6 +387,8 @@ class _ShellState extends State<Shell> {
 class HomePage extends StatelessWidget {
   final AppData data;
   final ValueChanged<int> onGo;
+  final VoidCallback? onWalk;
+  final ValueChanged<WalkRecord> onMemory;
   final VoidCallback onDecorate;
   final WalkSession session;
   final VoidCallback? onHistory;
@@ -328,6 +396,8 @@ class HomePage extends StatelessWidget {
     super.key,
     required this.data,
     required this.onGo,
+    required this.onWalk,
+    required this.onMemory,
     required this.onDecorate,
     required this.session,
     this.onHistory,
@@ -343,6 +413,13 @@ class HomePage extends StatelessWidget {
     );
     final meters = today.fold<double>(0, (a, w) => a + w.meters),
         seconds = today.fold<int>(0, (a, w) => a + w.seconds);
+    final memory = data.realWalks
+        .where(
+          (w) =>
+              w.photo.isNotEmpty &&
+              DateUtils.isSameDay(now, w.endedAt.toLocal()),
+        )
+        .firstOrNull;
     return HomeDashboard(
       petName: pet.name,
       level: data.level,
@@ -359,13 +436,30 @@ class HomePage extends StatelessWidget {
       distance: '${(meters / 1000).toStringAsFixed(1)} km',
       duration: '${seconds ~/ 60}분',
       walkInProgress: session.hasWalk,
-      onWalk: () => onGo(1),
-      onMap: () => onGo(1),
+      onWalk: onWalk,
+      memory: memory == null
+          ? null
+          : ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox.square(
+                  dimension: 48,
+                  child: PetPhoto(memory.photo),
+                ),
+              ),
+              title: Text(
+                '${memory.petName.isEmpty ? pet.name : memory.petName}와의 산책 사진',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => onMemory(memory),
+            ),
       onPlaces: () => onGo(4),
       onDecorate: onDecorate,
       onHistory: onHistory ?? () => onGo(3),
       onNotifications: () => showDialog<void>(
         context: context,
+        animationStyle: modalMotion(context),
         builder: (context) => AlertDialog(
           title: const Text('오늘의 소식'),
           content: Text(

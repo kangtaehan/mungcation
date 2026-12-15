@@ -7,7 +7,7 @@ from pathlib import Path
 def expected_paths(root):
     root = Path(root)
     paths = {'vercel.json', 'pubspec.yaml', 'pubspec.lock', 'analysis_options.yaml',
-             'tool/build_vercel.py', 'tool/audit_web_bundle.py'}
+             'tool/build_vercel.py', 'tool/audit_web_bundle.py', 'api/places.mjs', 'api/vworld-tiles.mjs'}
     for folder in ('lib', 'web', 'assets'):
         paths.update(p.relative_to(root).as_posix()
                      for p in (root / folder).rglob('*') if p.is_file())

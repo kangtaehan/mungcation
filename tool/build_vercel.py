@@ -18,7 +18,7 @@ ARCHIVE_SHA256 = 'cf2631dde02570733921a530f47a96abe896b5e334682d2743c29530ea88bb
 
 def build_environment(source):
     env = {k: v for k, v in source.items() if not (
-        k.upper().startswith('DART_DEFINE') or k.upper() in {'DEBUG', 'VWORLD_API_KEY'})}
+        k.upper().startswith('DART_DEFINE') or k.upper() in {'DEBUG', 'VWORLD_API_KEY', 'KAKAO_REST_API_KEY'})}
     env.update(CI='true', FLUTTER_SUPPRESS_ANALYTICS='true')
     return env
 

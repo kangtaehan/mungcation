@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mungcation/main.dart';
 import 'package:mungcation/features/shop_page.dart';
+import 'package:mungcation/features/walking_page.dart';
+import 'package:mungcation/features/history_page.dart';
 import 'package:mungcation/models/app_data.dart';
 import 'package:mungcation/models/walk_data.dart';
 import 'package:mungcation/services/app_controller.dart';
@@ -16,6 +18,86 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
   }
+
+  testWidgets('home starts GPS after consent and opens the active walk', (
+    tester,
+  ) async {
+    phone(tester);
+    final source = FakeLocation(GeoSample(37.5, 127, 5, DateTime.now()));
+    await tester.pumpWidget(
+      MungcationApp(
+        repository: MemoryRepository(
+          AppData(pet: const PetProfile(name: '보리')),
+        ),
+        maps: ListMaps(),
+        locationSource: source,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('산책 시작하기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('취소'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<WalkingPage>(find.byType(WalkingPage, skipOffstage: false))
+          .session
+          .hasWalk,
+      isFalse,
+    );
+    await tester.tap(find.text('산책 시작하기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('동의하고 시작'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<WalkingPage>(find.byType(WalkingPage)).session.isRecording,
+      isTrue,
+    );
+    await tester.pumpWidget(const SizedBox());
+    await source.events.close();
+  });
+
+  testWidgets('today memory opens the photographed walk from home', (
+    tester,
+  ) async {
+    phone(tester);
+    final now = DateTime.now();
+    final record = WalkRecord(
+      id: 'memory',
+      startedAt: now,
+      endedAt: now,
+      petName: '보리',
+      photo: 'sample.jpg',
+      seconds: 120,
+      points: 0,
+      xp: 0,
+      samples: [],
+      visits: [],
+    );
+    final source = FakeLocation(GeoSample(37.5, 127, 5, now));
+    await tester.pumpWidget(
+      MungcationApp(
+        repository: MemoryRepository(
+          AppData(
+            pet: const PetProfile(name: '보리'),
+            realWalks: [record],
+          ),
+        ),
+        maps: ListMaps(),
+        locationSource: source,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('보리와의 산책 사진'));
+    await tester.tap(find.text('보리와의 산책 사진'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<WalkResultPage>(find.byType(WalkResultPage)).record.id,
+      record.id,
+    );
+    await tester.pumpWidget(const SizedBox());
+    await source.events.close();
+  });
 
   testWidgets('system back returns secondary tabs and nearby list to home', (
     tester,
@@ -68,7 +150,7 @@ void main() {
       );
     }
     await tester.scrollUntilVisible(
-      find.text('동반 매장'),
+      find.text('주변 동반 매장'),
       200,
       scrollable: find
           .descendant(
@@ -78,7 +160,7 @@ void main() {
           .first,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('동반 매장'));
+    await tester.tap(find.text('주변 동반 매장'));
     await tester.pumpAndSettle();
     expect(find.text('내 주변 동반 매장'), findsOneWidget);
     await tester.binding.handlePopRoute();

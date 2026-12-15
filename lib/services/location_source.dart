@@ -96,7 +96,8 @@ class DeviceLocation implements LocationSource {
                   notificationTitle: '멍케이션 산책 기록 중',
                   notificationChannelName: '산책 위치 기록',
                   notificationIcon: AndroidResource(name: 'ic_stat_paw'),
-                  notificationText: '산책 경로를 기록하고 있어요. 앱에서 일시정지하거나 종료할 수 있어요.',
+                  notificationText:
+                      '경로 기록과 켜 둔 음성 안내를 이어가요. 앱에서 음성을 끄거나 산책을 종료할 수 있어요.',
                   enableWakeLock: true,
                   setOngoing: true,
                 )

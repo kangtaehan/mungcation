@@ -30,18 +30,59 @@ class WalkSession extends ChangeNotifier with WidgetsBindingObserver {
   Timer? _timer;
   final Stopwatch _clock = Stopwatch();
   int _savedSeconds = 0;
-  bool _break = true,
-      _disposed = false,
-      _checkpointing = false,
-      _finishing = false;
+  bool _break = true, _disposed = false, _finishing = false;
+  Future<void>? _periodicCheckpoint;
   DateTime? _lastVisitFix;
   DateTime? _lastCheckpoint;
-  List<GeoSample> get samples => List.unmodifiable(_samples);
+  List<GeoSample>? _sampleSnapshot;
+  List<GeoSample> get samples =>
+      _sampleSnapshot ??= List.unmodifiable(_samples);
   List<Visit> get visits => List.unmodifiable(_visits);
   int get seconds => _savedSeconds + _clock.elapsed.inSeconds;
   double get meters => trackDistance(_samples);
   bool get hasWalk => _draft != null;
   bool get isRecording => status == WalkStatus.recording;
+  bool _trackingBackground = false, _changingBackground = false;
+  bool get backgroundTrackingActive =>
+      !kIsWeb && isRecording && _trackingBackground;
+  bool get changingBackground => _changingBackground;
+
+  /// Switch the existing foreground location service without losing the draft.
+  /// Permission denial leaves recording paused, with the normal location error.
+  Future<bool> configureBackgroundLocation(bool enabled) async {
+    if (kIsWeb ||
+        _changingBackground ||
+        status == WalkStatus.locating ||
+        status == WalkStatus.saving ||
+        _finishing)
+      return false;
+    if (enabled == app.data.backgroundLocation) return true;
+    _changingBackground = true;
+    final wasRecording = isRecording;
+    changed();
+    try {
+      if (wasRecording) await pause();
+      final saved = await app.update(
+        (data) => data.copyWith(backgroundLocation: enabled),
+      );
+      if (!saved) {
+        if (wasRecording) await resume();
+        error = '설정을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.';
+        return false;
+      }
+      if (wasRecording) await resume();
+      return !wasRecording || isRecording;
+    } catch (_) {
+      error = wasRecording
+          ? '설정을 저장하지 못해 산책을 일시정지했어요. 저장 공간을 확인하고 다시 시도해 주세요.'
+          : '설정을 저장하지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요.';
+      return false;
+    } finally {
+      _changingBackground = false;
+      changed();
+    }
+  }
+
   void changed() {
     if (!_disposed) notifyListeners();
   }
@@ -51,6 +92,7 @@ class WalkSession extends ChangeNotifier with WidgetsBindingObserver {
     if (draft == null || _draft != null) return;
     _draft = draft;
     _samples = [...draft.samples];
+    _sampleSnapshot = null;
     _visits = [...draft.visits];
     _savedSeconds = draft.seconds;
     status = WalkStatus.paused;
@@ -58,7 +100,10 @@ class WalkSession extends ChangeNotifier with WidgetsBindingObserver {
     changed();
   }
 
-  Future<bool> locate() async {
+  Future<bool>? _locating;
+  Future<bool> locate() =>
+      _locating ??= _locate().whenComplete(() => _locating = null);
+  Future<bool> _locate() async {
     if (status == WalkStatus.locating || status == WalkStatus.saving) {
       return false;
     }
@@ -97,6 +142,7 @@ class WalkSession extends ChangeNotifier with WidgetsBindingObserver {
         visits: [],
       );
       _samples = [];
+      _sampleSnapshot = null;
       _visits = [];
       _dwell.clear();
       _savedSeconds = 0;
@@ -138,8 +184,9 @@ class WalkSession extends ChangeNotifier with WidgetsBindingObserver {
     status = WalkStatus.recording;
     _clock.start();
     accept(fix);
+    _trackingBackground = app.data.backgroundLocation;
     _subscription = source
-        .watch(background: app.data.backgroundLocation)
+        .watch(background: _trackingBackground)
         .listen(
           accept,
           onError: (Object e) {
@@ -158,7 +205,9 @@ class WalkSession extends ChangeNotifier with WidgetsBindingObserver {
       if (_lastCheckpoint == null ||
           now().difference(_lastCheckpoint!).inSeconds >=
               WalkRules.checkpointSeconds)
-        unawaited(checkpoint());
+        _periodicCheckpoint ??= checkpoint().whenComplete(
+          () => _periodicCheckpoint = null,
+        );
     });
     changed();
   }
@@ -206,8 +255,7 @@ class WalkSession extends ChangeNotifier with WidgetsBindingObserver {
     visits: _visits,
   );
   Future<void> checkpoint() async {
-    if (_draft == null || _checkpointing) return;
-    _checkpointing = true;
+    if (_draft == null || status == WalkStatus.saving) return;
     try {
       if (await app.checkpoint(snapshot()))
         _lastCheckpoint = now();
@@ -216,7 +264,6 @@ class WalkSession extends ChangeNotifier with WidgetsBindingObserver {
     } catch (_) {
       error = '자동 저장에 실패했어요. 저장 공간을 확인하고 다시 시도해 주세요.';
     } finally {
-      _checkpointing = false;
       changed();
     }
   }
@@ -263,6 +310,7 @@ class WalkSession extends ChangeNotifier with WidgetsBindingObserver {
     }
     final sample = _break ? fix.withBreak() : fix;
     _samples.add(sample);
+    _sampleSnapshot = null;
     _break = false;
     current = fix;
     error = null;
@@ -342,6 +390,7 @@ class WalkSession extends ChangeNotifier with WidgetsBindingObserver {
   void _clear() {
     _draft = null;
     _samples = [];
+    _sampleSnapshot = null;
     _visits = [];
     _savedSeconds = 0;
     _clock.stop();

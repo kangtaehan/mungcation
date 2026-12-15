@@ -6,9 +6,12 @@ import '../core/korea.dart';
 import '../core/ui.dart';
 import '../models/walk_data.dart';
 import '../services/android_map_configuration.dart';
+import '../services/dog_navigation.dart';
 import '../services/source_link.dart';
 import 'map_explorer_layout.dart';
 import 'map_place_groups.dart';
+import 'map_camera_focus.dart';
+import 'map_path_data.dart';
 
 class TrackOverlays {
   final List<List<GeoSample>> segments;
@@ -65,7 +68,11 @@ class AndroidWalkMap extends StatefulWidget {
   final GeoSample? current;
   final ValueChanged<String>? onPlace;
   final int centerRequest;
+  final int focusRequest;
   final bool fit;
+  final bool focusPlaces;
+  final bool navigationActive;
+  final String? navigationLabel;
   final bool showBadge;
   final Color routeColor;
   final AndroidMapConfiguration? configuration;
@@ -80,7 +87,11 @@ class AndroidWalkMap extends StatefulWidget {
     this.current,
     this.onPlace,
     this.centerRequest = 0,
+    this.focusRequest = 0,
     this.fit = false,
+    this.focusPlaces = false,
+    this.navigationActive = false,
+    this.navigationLabel,
     this.showBadge = true,
     this.routeColor = const Color(0xFF28734E),
     this.configuration,
@@ -91,7 +102,8 @@ class AndroidWalkMap extends StatefulWidget {
   State<AndroidWalkMap> createState() => _AndroidWalkMapState();
 }
 
-class _AndroidWalkMapState extends State<AndroidWalkMap> {
+class _AndroidWalkMapState extends State<AndroidWalkMap>
+    with SingleTickerProviderStateMixin {
   static const nearbyZoom = 17.0;
   static final koreaMapBounds = LatLngBounds(
     const LatLng(koreaSouth, koreaWest),
@@ -101,42 +113,183 @@ class _AndroidWalkMapState extends State<AndroidWalkMap> {
   late final AndroidMapConfiguration configuration =
       widget.configuration ?? AndroidMapConfiguration.instance;
   bool ready = false;
-  String? failedTiles, fallbackFor;
+  String? failedTiles;
   int retry = 0;
+  Size viewport = Size.zero;
+  bool focusQueued = false;
+  bool following = true;
+  DogNavigationHeading heading = DogNavigationHeading();
+  late final AnimationController cameraMotion;
+  VoidCallback? cameraTick;
+
+  TrackOverlays? _overlays;
+  List<GeoSample>? _routePaws;
+  List<Polyline>? _polylines;
+  MapOptions? _options;
+
+  List<Polyline> paths(TrackOverlays overlays) => _polylines ??= [
+    for (final segment in overlays.segments.where((s) => s.length > 1))
+      Polyline(
+        points: segment.map(point).toList(),
+        color: forest,
+        strokeWidth: 5,
+      ),
+    if (widget.route.length > 1) ...[
+      Polyline(
+        points: widget.route.where((p) => p.valid).map(point).toList(),
+        color: const Color(0xFFFFF1D2),
+        strokeWidth: 9,
+      ),
+      Polyline(
+        points: widget.route.where((p) => p.valid).map(point).toList(),
+        color: widget.routeColor,
+        strokeWidth: 5,
+        pattern: StrokePattern.dashed(segments: [10, 4]),
+      ),
+    ],
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    cameraMotion = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 320),
+    );
+  }
+
+  bool get navigating => widget.navigationActive && widget.route.length > 1;
+  Offset get dogAnchor {
+    final top = MapSheetInset.topOf(context).clamp(0.0, viewport.height);
+    final bottom = (viewport.height - MapSheetInset.of(context)).clamp(
+      top,
+      viewport.height,
+    );
+    return Offset(viewport.width / 2, top + (bottom - top) * .7);
+  }
+
+  void followDog({bool animate = true}) {
+    final current = widget.current;
+    if (!ready ||
+        !navigating ||
+        !following ||
+        viewport.isEmpty ||
+        current == null ||
+        !current.valid ||
+        current.mocked ||
+        current.accuracy > 25)
+      return;
+    heading.update(current);
+    cameraMotion.stop();
+    if (cameraTick != null) cameraMotion.removeListener(cameraTick!);
+    final camera = controller.camera;
+    final anchor = dogAnchor;
+    final from = camera.screenOffsetToLatLng(anchor);
+    final target = point(current);
+    final rotation = camera.rotation;
+    final turn = shortestHeadingDelta(rotation, -(heading.value ?? 0));
+    void apply(double t) {
+      controller.rotate(rotation + turn * t);
+      controller.move(
+        LatLng(
+          from.latitude + (target.latitude - from.latitude) * t,
+          from.longitude + (target.longitude - from.longitude) * t,
+        ),
+        camera.zoom + (18 - camera.zoom) * t,
+        offset: anchor - Offset(viewport.width / 2, viewport.height / 2),
+      );
+    }
+
+    if (!animate || MediaQuery.disableAnimationsOf(context)) {
+      apply(1);
+    } else {
+      cameraTick = () =>
+          apply(Curves.easeOutCubic.transform(cameraMotion.value));
+      cameraMotion.addListener(cameraTick!);
+      cameraMotion.forward(from: 0);
+    }
+  }
+
+  void stopFollowing() {
+    if (!navigating || !following) return;
+    cameraMotion.stop();
+    setState(() => following = false);
+  }
+
+  MapCameraFrame? frame({bool center = false, bool search = false}) =>
+      mapCameraFrame(
+        viewport: viewport,
+        obscured: EdgeInsets.only(
+          top: MapSheetInset.topOf(context),
+          bottom: MapSheetInset.of(context),
+        ),
+        current: widget.current,
+        places: center
+            ? const []
+            : widget.places.map((p) => p.location).toList(),
+        route: center || search ? const [] : widget.route,
+        samples: center || search ? const [] : widget.samples,
+        focusPlaces: !center && widget.focusPlaces,
+        overview: !center && widget.fit,
+      );
+
+  void queueFocus() {
+    if (!ready || focusQueued) return;
+    focusQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      focusQueued = false;
+      if (mounted) fit();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    MapSheetInset.of(context);
+    MapSheetInset.topOf(context);
+    queueFocus();
+  }
 
   LatLng point(GeoSample p) => LatLng(p.latitude, p.longitude);
+  bool inMapBounds(GeoSample p) =>
+      p.valid && isInKorea(p.latitude, p.longitude);
   List<LatLng> get boundsPoints => widget.route.isNotEmpty
-      ? widget.route.where((p) => p.valid).map(point).toList()
+      ? widget.route.where(inMapBounds).map(point).toList()
       : widget.samples.isNotEmpty
-      ? widget.samples.where((p) => p.valid).map(point).toList()
+      ? widget.samples.where(inMapBounds).map(point).toList()
       : [
-          if (widget.current?.valid == true) point(widget.current!),
+          if (widget.current != null && inMapBounds(widget.current!))
+            point(widget.current!),
           ...widget.places
-              .where((p) => p.location.valid)
+              .where((p) => inMapBounds(p.location))
               .map((p) => point(p.location)),
         ];
-  void fit({bool center = false}) {
+  void fit({bool center = false, bool search = false}) {
     if (!ready || !mounted) return;
-    if (center && widget.current?.valid == true) {
-      controller.move(point(widget.current!), nearbyZoom);
+    if (navigating && following && !search) {
+      followDog();
       return;
     }
-    final points = boundsPoints;
-    if (points.length > 1) {
+    cameraMotion.stop();
+    controller.rotate(0);
+    final target = frame(center: center, search: search);
+    if (target != null) {
       controller.fitCamera(
         CameraFit.bounds(
-          bounds: LatLngBounds.fromPoints(points),
-          padding: const EdgeInsets.all(35),
-          maxZoom: 18,
+          bounds: LatLngBounds(
+            LatLng(target.south, target.west),
+            LatLng(target.north, target.east),
+          ),
+          padding: target.padding,
+          maxZoom: 19,
         ),
       );
-    } else if (points.length == 1) {
-      controller.move(points.single, 16);
     }
   }
 
   void zoom(double change) {
     if (!ready) return;
+    stopFollowing();
     controller.move(
       controller.camera.center,
       (controller.camera.zoom + change).clamp(3, 19).toDouble(),
@@ -146,10 +299,47 @@ class _AndroidWalkMapState extends State<AndroidWalkMap> {
   @override
   void didUpdateWidget(AndroidWalkMap old) {
     super.didUpdateWidget(old);
+    final trackChanged = !sameMapPath(old.samples, widget.samples);
+    final routeChanged = !sameMapPath(old.route, widget.route);
+    if (trackChanged) _overlays = null;
+    if (routeChanged) _routePaws = null;
+    if (trackChanged || routeChanged || old.routeColor != widget.routeColor)
+      _polylines = null;
+    if (old.navigationActive != widget.navigationActive) {
+      cameraMotion.stop();
+      heading = DogNavigationHeading();
+      following = true;
+      fit();
+      return;
+    }
+    if (navigating) {
+      if (old.focusRequest != widget.focusRequest) {
+        following = false;
+        fit(search: true);
+        return;
+      }
+      final recenter = old.centerRequest != widget.centerRequest;
+      if (recenter) following = true;
+      if (recenter ||
+          !sameCameraPoints(
+            [if (old.current != null) old.current!],
+            [if (widget.current != null) widget.current!],
+          ) ||
+          old.current?.accuracy != widget.current?.accuracy ||
+          old.current?.mocked != widget.current?.mocked)
+        followDog();
+      return;
+    }
     if (old.centerRequest != widget.centerRequest)
       fit(center: true);
-    else if ((old.route != widget.route && widget.route.isNotEmpty) ||
-        (old.places != widget.places && widget.places.isNotEmpty))
+    else if ((!sameCameraPoints(old.route, widget.route) &&
+            widget.route.isNotEmpty) ||
+        old.focusPlaces != widget.focusPlaces ||
+        old.focusRequest != widget.focusRequest ||
+        !sameCameraPoints(
+          old.places.map((p) => p.location).toList(),
+          widget.places.map((p) => p.location).toList(),
+        ))
       fit();
     else if (old.current == null && widget.current != null)
       fit(center: true);
@@ -157,6 +347,7 @@ class _AndroidWalkMapState extends State<AndroidWalkMap> {
 
   @override
   void dispose() {
+    cameraMotion.dispose();
     controller.dispose();
     super.dispose();
   }
@@ -173,29 +364,60 @@ class _AndroidWalkMapState extends State<AndroidWalkMap> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: configuration,
     builder: (context, _) {
-      final selectedConfig = configuration.value;
-      final usingFallback = fallbackFor == selectedConfig.tiles;
-      final config = usingFallback
-              ? selectedConfig.withOpenStreetMap()
-              : selectedConfig,
-          overlays = trackOverlays(widget.samples),
-          routePaws = spacedRoutePaws(widget.route),
+      if (configuration.enforceVWorld && !configuration.canDisplayVWorld)
+        return ColoredBox(
+          color: paper,
+          child: Center(
+            child: SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.map_outlined, color: forest),
+                    const SizedBox(height: 8),
+                    const Text(
+                      '브이월드 연결 설정이 필요해요.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const Text('다른 지도로 전환하지 않아요.', textAlign: TextAlign.center),
+                    TextButton(
+                      onPressed: configuration.load,
+                      child: const Text('재시도'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      final generation = retry;
+      final config = configuration.value,
+          overlays = _overlays ??= trackOverlays(widget.samples),
+          routePaws = _routePaws ??= spacedRoutePaws(widget.route),
           points = boundsPoints;
-      final start = widget.current?.valid == true
+      final start = widget.current != null && inMapBounds(widget.current!)
           ? point(widget.current!)
           : points.isNotEmpty
           ? points.first
           : const LatLng(36.4, 127.8);
       return LayoutBuilder(
         builder: (context, constraints) {
+          final size = constraints.biggest;
+          if (size != viewport) {
+            viewport = size;
+            queueFocus();
+          }
+          final initialFrame = _options == null ? frame() : null;
           final markerWidth = (constraints.maxWidth - 32).clamp(80.0, 220.0);
           return Stack(
             children: [
               FlutterMap(
                 mapController: controller,
-                options: MapOptions(
+                options: _options ??= MapOptions(
                   initialCenter: start,
-                  initialZoom: widget.current?.valid == true
+                  initialZoom:
+                      widget.current != null && inMapBounds(widget.current!)
                       ? nearbyZoom
                       : points.isEmpty
                       ? 6
@@ -205,15 +427,22 @@ class _AndroidWalkMapState extends State<AndroidWalkMap> {
                   cameraConstraint: CameraConstraint.containCenter(
                     bounds: koreaMapBounds,
                   ),
-                  initialCameraFit: widget.fit && points.length > 1
+                  initialCameraFit: initialFrame != null
                       ? CameraFit.bounds(
-                          bounds: LatLngBounds.fromPoints(points),
-                          padding: const EdgeInsets.all(35),
-                          maxZoom: 18,
+                          bounds: LatLngBounds(
+                            LatLng(initialFrame.south, initialFrame.west),
+                            LatLng(initialFrame.north, initialFrame.east),
+                          ),
+                          padding: initialFrame.padding,
+                          maxZoom: 19,
                         )
                       : null,
                   onMapReady: () {
                     ready = true;
+                    fit();
+                  },
+                  onPositionChanged: (_, hasGesture) {
+                    if (hasGesture) stopFollowing();
                   },
                 ),
                 children: [
@@ -223,50 +452,19 @@ class _AndroidWalkMapState extends State<AndroidWalkMap> {
                     tileProvider: widget.tileProvider,
                     client: widget.tileClient,
                     errorTileCallback: (tile, error, stack) {
+                      if (generation != retry) return;
                       if (failedTiles != config.tiles) {
                         WidgetsBinding.instance.addPostFrameCallback((_) {
-                          final selected = configuration.value;
-                          final activeTiles = fallbackFor == selected.tiles
-                              ? selected.withOpenStreetMap().tiles
-                              : selected.tiles;
-                          if (mounted && activeTiles == config.tiles)
+                          if (mounted &&
+                              generation == retry &&
+                              configuration.value.tiles == config.tiles)
                             setState(() => failedTiles = config.tiles);
                         });
                         WidgetsBinding.instance.ensureVisualUpdate();
                       }
                     },
                   ),
-                  PolylineLayer(
-                    polylines: [
-                      for (final segment in overlays.segments.where(
-                        (s) => s.length > 1,
-                      ))
-                        Polyline(
-                          points: segment.map(point).toList(),
-                          color: forest,
-                          strokeWidth: 5,
-                        ),
-                      if (widget.route.length > 1)
-                        Polyline(
-                          points: widget.route
-                              .where((p) => p.valid)
-                              .map(point)
-                              .toList(),
-                          color: const Color(0xFFFFF1D2),
-                          strokeWidth: 9,
-                        ),
-                      if (widget.route.length > 1)
-                        Polyline(
-                          points: widget.route
-                              .where((p) => p.valid)
-                              .map(point)
-                              .toList(),
-                          color: widget.routeColor,
-                          strokeWidth: 5,
-                          pattern: StrokePattern.dashed(segments: [10, 4]),
-                        ),
-                    ],
-                  ),
+                  PolylineLayer(polylines: paths(overlays)),
                   Builder(
                     builder: (context) {
                       final camera = MapCamera.of(context);
@@ -324,22 +522,29 @@ class _AndroidWalkMapState extends State<AndroidWalkMap> {
                           if (widget.current?.valid == true)
                             Marker(
                               point: point(widget.current!),
-                              width: 48,
-                              height: 48,
+                              width: navigating ? 64 : 48,
+                              height: navigating ? 64 : 48,
                               child: Semantics(
-                                label: '마지막으로 받은 위치',
+                                label: navigating
+                                    ? '산책 중인 강아지 위치'
+                                    : '마지막으로 받은 위치',
                                 child: TweenAnimationBuilder<double>(
                                   key: ValueKey(widget.current!.time),
                                   tween: Tween(begin: .82, end: 1),
-                                  duration: const Duration(milliseconds: 550),
+                                  duration: navigating
+                                      ? Duration.zero
+                                      : const Duration(milliseconds: 550),
                                   curve: Curves.elasticOut,
                                   builder: (context, scale, child) =>
                                       Transform.scale(
                                         scale: scale,
                                         child: child,
                                       ),
-                                  child: const DecoratedBox(
-                                    decoration: BoxDecoration(
+                                  child: DecoratedBox(
+                                    key: navigating
+                                        ? const ValueKey('navigation-dog')
+                                        : null,
+                                    decoration: const BoxDecoration(
                                       color: Color(0xFFFFF4D8),
                                       shape: BoxShape.circle,
                                       border: Border.fromBorderSide(
@@ -356,7 +561,9 @@ class _AndroidWalkMapState extends State<AndroidWalkMap> {
                                       ],
                                     ),
                                     child: CustomPaint(
-                                      painter: PixelDogMarkerPainter(),
+                                      painter: PixelDogMarkerPainter(
+                                        rear: navigating,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -416,15 +623,75 @@ class _AndroidWalkMapState extends State<AndroidWalkMap> {
                   child: IgnorePointer(child: MungcationMapBadge()),
                 ),
               Positioned(
-                top: 12,
+                top: MapSheetInset.topOf(context) + 12,
                 right: 12,
                 child: PixelMapControls(
                   onZoomIn: () => zoom(1),
                   onZoomOut: () => zoom(-1),
-                  onCenter: () => fit(center: widget.current?.valid == true),
+                  onCenter: () {
+                    if (navigating) setState(() => following = true);
+                    fit(center: widget.current?.valid == true);
+                  },
                 ),
               ),
-              if (failedTiles == config.tiles || usingFallback)
+              if (navigating)
+                if (failedTiles != config.tiles &&
+                    widget.navigationLabel != null &&
+                    size.height -
+                            MapSheetInset.topOf(context) -
+                            MapSheetInset.of(context) >
+                        200)
+                  Positioned(
+                    top: MapSheetInset.topOf(context) + 12,
+                    left: 12,
+                    right: 76,
+                    child: IgnorePointer(
+                      child: Material(
+                        color: paper,
+                        elevation: 2,
+                        borderRadius: BorderRadius.circular(16),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text(
+                            widget.navigationLabel!,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: forest,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              if (navigating)
+                Positioned(
+                  left: 12,
+                  bottom: MapSheetInset.of(context) + 40,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: (size.width - 24).clamp(0, 260),
+                    ),
+                    child: FilledButton.icon(
+                      onPressed: () {
+                        if (following) {
+                          stopFollowing();
+                        } else {
+                          setState(() => following = true);
+                          followDog();
+                        }
+                      },
+                      icon: Icon(
+                        following
+                            ? Icons.explore_outlined
+                            : Icons.pets_outlined,
+                      ),
+                      label: Text(following ? '지도 둘러보기' : '강아지 따라가기'),
+                    ),
+                  ),
+                ),
+              if (failedTiles == config.tiles)
                 Positioned(
                   top: widget.showBadge ? 0 : 185,
                   left: 0,
@@ -437,27 +704,18 @@ class _AndroidWalkMapState extends State<AndroidWalkMap> {
                         children: [
                           Expanded(
                             child: Text(
-                              usingFallback
-                                  ? '브이월드 대신 기본 지도를 표시 중이에요.'
+                              config.isVWorld
+                                  ? '브이월드 연결에 실패했어요. 재시도해 주세요.'
                                   : '지도 타일을 불러오지 못했어요.',
                               style: const TextStyle(fontSize: 12),
                             ),
                           ),
-                          if (config.isVWorld && !usingFallback)
-                            TextButton(
-                              onPressed: () => setState(() {
-                                failedTiles = null;
-                                fallbackFor = selectedConfig.tiles;
-                              }),
-                              child: const Text('기본 지도'),
-                            ),
                           TextButton(
                             onPressed: () => setState(() {
                               failedTiles = null;
-                              fallbackFor = null;
                               retry++;
                             }),
-                            child: Text(usingFallback ? '브이월드 재시도' : '재시도'),
+                            child: const Text('재시도'),
                           ),
                         ],
                       ),
@@ -733,7 +991,15 @@ class PixelPlaceMarker extends StatelessWidget {
               ),
             ],
           ),
-          child: Icon(icon, color: Colors.white, size: 18),
+          child: Icon(
+            place.category != 'memory' && place.admission?.isAllowed == true
+                ? Icons.pets
+                : place.isEphemeral
+                ? Icons.place_outlined
+                : icon,
+            color: Colors.white,
+            size: 18,
+          ),
         ),
       ],
     );
@@ -829,7 +1095,8 @@ class PixelMapButton extends StatelessWidget {
 }
 
 class PixelDogMarkerPainter extends CustomPainter {
-  const PixelDogMarkerPainter();
+  final bool rear;
+  const PixelDogMarkerPainter({this.rear = false});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -839,6 +1106,18 @@ class PixelDogMarkerPainter extends CustomPainter {
     final cream = Paint()..color = const Color(0xFFFFD59B);
     void block(double x, double y, double w, double h, Paint paint) => canvas
         .drawRect(Rect.fromLTWH(x * unit, y * unit, w * unit, h * unit), paint);
+    if (rear) {
+      block(2, 1, 4, 3, dark);
+      block(1, 1, 1, 3, dark);
+      block(6, 1, 1, 3, dark);
+      block(2, 1, 4, 3, fur);
+      block(2, 4, 4, 2, dark);
+      block(2.5, 4, 3, 2, fur);
+      block(2, 6, 1, 1, dark);
+      block(5, 6, 1, 1, dark);
+      block(3.5, 4, 1, 2, cream);
+      return;
+    }
     block(2, 2, 4, 4, dark);
     block(1, 2, 2, 3, dark);
     block(5, 2, 2, 3, dark);
@@ -850,7 +1129,8 @@ class PixelDogMarkerPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant PixelDogMarkerPainter oldDelegate) =>
+      oldDelegate.rear != rear;
 }
 
 class PixelMapTexturePainter extends CustomPainter {

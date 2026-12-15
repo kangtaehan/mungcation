@@ -92,7 +92,7 @@ void main() {
     );
     await tester.pumpWidget(MungcationApp(repository: repo));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('상점'));
+    await tester.tap(find.text('아이템 상점'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('구매 · 장착').first);
     await tester.tap(find.text('구매 · 장착').first);
@@ -185,7 +185,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      for (final tab in ['지도', '상점', '마이', '홈']) {
+      for (final tab in ['지도', '아이템 상점', '마이', '홈']) {
         await tester.tap(find.text(tab).last);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);

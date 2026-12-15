@@ -20,7 +20,8 @@ void main() {
       await config.load();
       expect(config.value.isVWorld, true);
       expect(config.value.routing, 'https://example.org/routed-foot');
-      expect(jsonDecode(store.raw!)['basemapDefaultsVersion'], 1);
+      expect(jsonDecode(store.raw!)['basemapDefaultsVersion'], 2);
+      expect(config.illustrated, false);
       await config.save(config.value.withOpenStreetMap());
       final loaded = AndroidMapConfiguration(
         store: store,

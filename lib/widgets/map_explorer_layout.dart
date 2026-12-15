@@ -4,12 +4,20 @@ import '../core/ui.dart';
 /// Space covered by the mobile information sheet, for visible map controls.
 class MapSheetInset extends InheritedWidget {
   final double bottom;
-  const MapSheetInset({super.key, required this.bottom, required super.child});
+  final double top;
+  const MapSheetInset({
+    super.key,
+    required this.bottom,
+    this.top = 0,
+    required super.child,
+  });
+  static double topOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MapSheetInset>()?.top ?? 0;
   static double of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<MapSheetInset>()?.bottom ?? 0;
   @override
   bool updateShouldNotify(MapSheetInset oldWidget) =>
-      oldWidget.bottom != bottom;
+      oldWidget.bottom != bottom || oldWidget.top != top;
 }
 
 /// A large map with a compact search surface and independently scrollable details.
@@ -32,6 +40,8 @@ class _MapExplorerLayoutState extends State<MapExplorerLayout> {
   final sheet = DraggableScrollableController();
   final desktopScroll = ScrollController();
   double sheetFraction = .38;
+  final searchOverlay = GlobalKey();
+  double searchHeight = 132;
 
   @override
   void initState() {
@@ -111,11 +121,20 @@ class _MapExplorerLayoutState extends State<MapExplorerLayout> {
           ],
         );
       }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final box = searchOverlay.currentContext?.findRenderObject();
+        if (box is RenderBox &&
+            box.hasSize &&
+            (box.size.height + 12 - searchHeight).abs() > .5)
+          setState(() => searchHeight = box.size.height + 12);
+      });
       return Stack(
         children: [
           Positioned.fill(
             child: MapSheetInset(
               bottom: constraints.maxHeight * sheetFraction,
+              top: searchHeight,
               child: widget.map,
             ),
           ),
@@ -124,6 +143,7 @@ class _MapExplorerLayoutState extends State<MapExplorerLayout> {
             left: 16,
             right: 72,
             child: Column(
+              key: searchOverlay,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 widget.search,

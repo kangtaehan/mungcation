@@ -451,6 +451,7 @@ class _PlacesSearchPageState extends State<PlacesSearchPage> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => showModalBottomSheet<void>(
                   context: context,
+                  sheetAnimationStyle: modalMotion(context),
                   isScrollControlled: true,
                   showDragHandle: true,
                   builder: (context) => PlaceDetails(

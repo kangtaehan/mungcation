@@ -11,8 +11,8 @@ class HomeDashboard extends StatelessWidget {
   final String petName;
   final int level, xp, points;
   final VoidCallback onNotifications;
-  final VoidCallback onWalk;
-  final VoidCallback onMap;
+  final VoidCallback? onWalk;
+  final Widget? memory;
   final VoidCallback onPlaces;
   final VoidCallback onDecorate;
   final VoidCallback onHistory;
@@ -29,7 +29,7 @@ class HomeDashboard extends StatelessWidget {
     this.points = 0,
     required this.onNotifications,
     required this.onWalk,
-    required this.onMap,
+    this.memory,
     required this.onPlaces,
     required this.onDecorate,
     required this.onHistory,
@@ -135,7 +135,11 @@ class HomeDashboard extends StatelessWidget {
             onPressed: onWalk,
             icon: const Icon(Icons.pets, size: 22),
             label: Text(
-              walkInProgress ? '진행 중인 산책 보기' : '산책 시작하기',
+              onWalk == null
+                  ? '산책 준비 중'
+                  : walkInProgress
+                  ? '진행 중인 산책 보기'
+                  : '산책 시작하기',
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
             ),
             style: FilledButton.styleFrom(
@@ -149,16 +153,11 @@ class HomeDashboard extends StatelessWidget {
           ),
           const SizedBox(height: 18),
           AdaptiveTiles(
+            maxColumns: 2,
             children: [
               _ActionCard(
-                icon: Icons.map_outlined,
-                title: '산책 지도',
-                subtitle: '보행 정보 · 경로',
-                onTap: onMap,
-              ),
-              _ActionCard(
-                icon: Icons.storefront_outlined,
-                title: '동반 매장',
+                icon: Icons.pets_outlined,
+                title: '주변 동반 매장',
                 subtitle: '카페 · 식당 · 숙소',
                 onTap: onPlaces,
               ),
@@ -206,6 +205,7 @@ class HomeDashboard extends StatelessWidget {
                         _Stat(icon: Icons.schedule, value: duration),
                       ],
                     ),
+                    if (memory != null) memory!,
                   ],
                 ),
               ),

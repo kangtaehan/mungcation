@@ -22,6 +22,16 @@ void main() {
   ) async {
     final destination = Platform.environment['MUNGCATION_RENDER_DIR'];
     if (destination == null) throw StateError('Set MUNGCATION_RENDER_DIR');
+    // The offstage map requests a native tile cache before the fixture tile
+    // is mounted. Widget tests have no native path-provider plugin.
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final cache = Directory.systemTemp.createTempSync('map-render-');
+    messenger.setMockMethodCallHandler(paths, (call) async {
+      if (call.method == 'getApplicationCacheDirectory') return cache.path;
+      throw MissingPluginException(call.method);
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
     final fontFile = File('C:/Windows/Fonts/malgun.ttf');
     if (fontFile.existsSync()) {
       for (final family in ['DesignPreview', 'Roboto', 'Ahem']) {
@@ -132,8 +142,8 @@ void main() {
                         label: '지도',
                       ),
                       NavigationDestination(
-                        icon: Icon(Icons.storefront_outlined),
-                        label: '상점',
+                        icon: Icon(Icons.shopping_bag_outlined),
+                        label: '아이템 상점',
                       ),
                       NavigationDestination(
                         icon: Icon(Icons.person_outline),

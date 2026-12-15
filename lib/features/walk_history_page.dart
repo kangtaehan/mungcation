@@ -4,6 +4,7 @@ import '../core/ui.dart';
 import '../services/app_controller.dart';
 import '../services/walk_statistics.dart';
 import 'history_page.dart';
+import '../widgets/adaptive_layout.dart';
 
 enum HistoryPeriod { week, month, all }
 
@@ -52,7 +53,7 @@ class _WalkHistoryPageState extends State<WalkHistoryPage> {
         );
         final monthDays = DateTime(month.year, month.month + 1, 0).day,
             leading = month.weekday - 1;
-        return ListView(
+        final content = ListView(
           padding: const EdgeInsets.all(20),
           children: [
             SegmentedButton<HistoryPeriod>(
@@ -98,45 +99,43 @@ class _WalkHistoryPageState extends State<WalkHistoryPage> {
               label:
                   '최근 7일 산책 거리. ${days.map((d) => '${d.day.month}월 ${d.day.day}일 ${d.meters.round()}미터').join(', ')}',
               child: ExcludeSemantics(
-                child: SizedBox(
-                  height: 140,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      for (final day in days)
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              FittedBox(
-                                child: Text(
-                                  '${(day.meters / 1000).toStringAsFixed(1)}',
-                                  style: const TextStyle(fontSize: 11),
-                                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    for (final day in days)
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            FittedBox(
+                              child: Text(
+                                '${(day.meters / 1000).toStringAsFixed(1)}',
+                                style: const TextStyle(fontSize: 11),
                               ),
-                              const SizedBox(height: 4),
-                              Container(
-                                width: 18,
-                                height: day.meters == 0
-                                    ? 3
-                                    : math.max(5, 85 * day.meters / maxMeters),
-                                decoration: BoxDecoration(
-                                  color: day.meters == 0
-                                      ? const Color(0xFFD4D8CC)
-                                      : forest,
-                                  borderRadius: BorderRadius.circular(5),
-                                ),
+                            ),
+                            const SizedBox(height: 4),
+                            Container(
+                              width: 18,
+                              height: day.meters == 0
+                                  ? 3
+                                  : math.max(5, 85 * day.meters / maxMeters),
+                              decoration: BoxDecoration(
+                                color: day.meters == 0
+                                    ? const Color(0xFFD4D8CC)
+                                    : forest,
+                                borderRadius: BorderRadius.circular(5),
                               ),
-                              const SizedBox(height: 8),
-                              Text(
-                                '${day.day.day}',
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              '${day.day.day}',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ],
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -279,6 +278,7 @@ class _WalkHistoryPageState extends State<WalkHistoryPage> {
               ),
           ],
         );
+        return SafeArea(top: false, child: PhoneContent(child: content));
       },
     ),
   );

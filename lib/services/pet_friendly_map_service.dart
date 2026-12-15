@@ -7,18 +7,21 @@ import 'national_park_catalog.dart';
 import 'pet_place_catalog.dart';
 import '../models/pedestrian_route_options.dart';
 import 'osm_pedestrian_service.dart';
+import 'general_place_search.dart';
 
 class PetFriendlyMapService
     implements
         MapService,
         PlaceAdmissionResolver,
         NearbyPlaceProvider,
+        GeneralPlaceProvider,
         SafetyRouteProvider {
   final MapService delegate;
   final Future<PetPlaceCatalog> Function() loadPlaces;
   final Future<PetFoodRegistry> Function() loadRegistry;
   final Future<NationalParkCatalog> Function() loadParks;
   final SafetyRouteProvider safetyProvider;
+  final GeneralPlaceSearch generalSearch;
   Future<NationalParkCatalog>? _parks;
   Future<PetPlaceCatalog>? _places;
   Future<PetFoodRegistry>? _registry;
@@ -28,10 +31,28 @@ class PetFriendlyMapService
     Future<PetFoodRegistry> Function()? loadRegistry,
     Future<NationalParkCatalog> Function()? loadParks,
     SafetyRouteProvider? safetyProvider,
+    GeneralPlaceSearch? generalSearch,
   }) : loadPlaces = loadPlaces ?? PetPlaceCatalog.load,
        loadRegistry = loadRegistry ?? PetFoodRegistry.load,
        loadParks = loadParks ?? NationalParkCatalog.load,
-       safetyProvider = safetyProvider ?? OsmPedestrianService();
+       safetyProvider = safetyProvider ?? OsmPedestrianService(),
+       generalSearch = generalSearch ?? KakaoPlaceSearch();
+
+  @override
+  Future<List<PlaceInfo>> searchGeneral(String query, GeoSample? center) async {
+    final results = await generalSearch.search(query, center);
+    return Future.wait(
+      results.map((place) async {
+        try {
+          return await resolveAdmission(place);
+        } catch (_) {
+          // Missing public evidence must never hide a general search result or
+          // promote it to pet-friendly. The original result remains ephemeral.
+          return place;
+        }
+      }),
+    );
+  }
 
   @override
   Future<PedestrianRouteOptions> safetyDirections(
@@ -255,6 +276,7 @@ class PetFriendlyMapService
   @override
   Future<void> openPlace(PlaceInfo place) => delegate.openPlace(place);
   void close() {
+    generalSearch.close();
     if (safetyProvider case final OsmPedestrianService service) service.close();
     if (delegate case final NationalParkMapService service) {
       service.close();

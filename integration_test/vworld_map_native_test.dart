@@ -6,19 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
-import 'package:mungcation/services/illustrated_map_style.dart';
+import 'package:http/http.dart' as http;
+import 'package:mungcation/services/android_map_configuration.dart';
+import 'package:mungcation/services/vworld_navigation_style.dart';
 import 'package:mungcation/models/walk_data.dart';
-import 'package:mungcation/widgets/illustrated_walk_map.dart';
 import 'package:mungcation/widgets/android_walk_map.dart';
-
-class AtlasProbe extends ml.MapLibreMethodChannel {
-  bool placesSupplied = false;
-  @override
-  Future<void> setGeoJsonSource(String id, Map<String, dynamic> data) async {
-    await super.setGeoJsonSource(id, data);
-    if (id == 'places') placesSupplied = (data['features'] as List).isNotEmpty;
-  }
-}
 
 Future<List<int>> markerPixels(
   Uint8List png,
@@ -72,60 +64,70 @@ Future<List<int>> markerPixels(
 /// Real tile/SDK smoke test; fixed QA camera, never a real GPS claim.
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  testWidgets('native illustrated style loads Korean urban vector tiles', (
-    tester,
-  ) async {
-    ml.MapLibreMapController? controller;
-    var loaded = false;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ml.MapLibreMap(
-            styleString: jsonEncode(illustratedMapStyle()),
-            initialCameraPosition: const ml.CameraPosition(
-              target: ml.LatLng(37.515, 127.112),
-              zoom: 16.5,
-              tilt: 45,
-              bearing: -25,
+  testWidgets(
+    'native VWorld raster loads actual Korean tiles without another provider',
+    (tester) async {
+      final configuration = AndroidMapConfiguration.instance;
+      await configuration.load();
+      expect(
+        configuration.canDisplayVWorld,
+        true,
+        reason: 'Supply an authorized VWorld key or proxy for this device test',
+      );
+      final endpoint = configuration.value;
+      final tile = endpoint.tiles
+          .replaceAll('{z}', '16')
+          .replaceAll('{x}', '55907')
+          .replaceAll('{y}', '25390');
+      final response = await http
+          .get(Uri.parse(tile))
+          .timeout(const Duration(seconds: 20));
+      expect(
+        response.statusCode,
+        200,
+        reason: 'The actual VWorld tile must load',
+      );
+      expect(response.bodyBytes.take(8), [137, 80, 78, 71, 13, 10, 26, 10]);
+      ml.MapLibreMapController? controller;
+      var loaded = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ml.MapLibreMap(
+              styleString: jsonEncode(vworldNavigationStyle(endpoint)),
+              initialCameraPosition: const ml.CameraPosition(
+                target: ml.LatLng(37.515, 127.112),
+                zoom: 16.5,
+                tilt: 45,
+                bearing: -25,
+              ),
+              annotationOrder: const [],
+              onMapCreated: (map) => controller = map,
+              onStyleLoadedCallback: () => loaded = true,
             ),
-            annotationOrder: const [],
-            onMapCreated: (map) => controller = map,
-            onStyleLoadedCallback: () => loaded = true,
           ),
         ),
-      ),
-    );
-    List roads = [];
-    for (var attempt = 0; attempt < 30; attempt++) {
-      await tester.pump(const Duration(seconds: 2));
-      if (!loaded || controller == null) continue;
-      roads = await controller!.querySourceFeatures(
-        'openmaptiles',
-        'transportation',
-        null,
       );
-      if (roads.isNotEmpty) break;
-    }
-    expect(loaded, true, reason: 'The native SDK must parse the custom style');
-    expect(
-      roads,
-      isNotEmpty,
-      reason: 'Must retrieve real tiles, not a blank background',
-    );
-    expect(
-      await controller!.getLayerIds(),
-      containsAll(['park', 'buildings', 'road-label']),
-    );
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump();
-  });
+      for (var attempt = 0; attempt < 30 && !loaded; attempt++) {
+        await tester.pump(const Duration(seconds: 2));
+      }
+      expect(
+        loaded,
+        true,
+        reason: 'The native SDK must parse the custom style',
+      );
+      expect(await controller!.getLayerIds(), contains('vworld'));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    },
+  );
 
   testWidgets('projected place icon and Korean memory label render real pixels', (
     tester,
   ) async {
-    final factory = ml.MapLibrePlatform.createInstance;
-    final probe = AtlasProbe();
-    ml.MapLibrePlatform.createInstance = () => probe;
+    final configuration = AndroidMapConfiguration.instance;
+    await configuration.load();
+    expect(configuration.canDisplayVWorld, true);
     String? selected;
     final now = DateTime(2026, 11, 25);
     final place = PlaceInfo(
@@ -145,14 +147,14 @@ void main() {
               child: SizedBox(
                 width: 320,
                 height: 400,
-                child: IllustratedWalkMap(
+                child: AndroidWalkMap(
+                  configuration: configuration,
                   samples: const [],
                   route: const [],
                   places: [place],
                   placeLabels: {place.id: '2026년 11월 25일 강아지와 함께 산책한 추억'},
                   current: null,
                   onPlace: (id) => selected = id,
-                  onFallback: () {},
                   centerRequest: 0,
                   fit: false,
                   showBadge: false,
@@ -164,34 +166,14 @@ void main() {
         ),
       );
       var labelVisible = false;
-      var positioned = false;
       for (var i = 0; i < 30; i++) {
         await tester.pump(const Duration(seconds: 2));
-        if (!probe.placesSupplied) continue;
-        if (!positioned) {
-          debugPrint('QA: places supplied; setting a flat inspection camera');
-          await probe
-              .animateCamera(
-                ml.CameraUpdate.newCameraPosition(
-                  const ml.CameraPosition(
-                    target: ml.LatLng(37.515, 127.112),
-                    zoom: 17,
-                    tilt: 0,
-                  ),
-                ),
-                duration: const Duration(milliseconds: 250),
-              )
-              .timeout(const Duration(seconds: 10));
-          positioned = true;
-        }
-        await tester.pump(const Duration(seconds: 1));
         labelVisible = find
             .text(PixelPlaceMarker.labelFor(place))
             .evaluate()
             .isNotEmpty;
         if (labelVisible) break;
       }
-      expect(probe.placesSupplied, true);
       expect(
         labelVisible,
         true,
@@ -224,7 +206,7 @@ void main() {
         ).writeAsBytes(png);
         counts = await markerPixels(
           Uint8List.fromList(png),
-          tester.getRect(find.byType(ml.MapLibreMap)),
+          tester.getRect(find.byType(AndroidWalkMap)),
           tester.view.physicalSize.width / tester.view.devicePixelRatio,
         );
         if (counts[0] > 20 && counts[1] > 20) break;
@@ -248,7 +230,6 @@ void main() {
     } finally {
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
-      ml.MapLibrePlatform.createInstance = factory;
     }
   });
 }

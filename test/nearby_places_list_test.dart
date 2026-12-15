@@ -74,8 +74,8 @@ void main() {
         isEmpty,
         reason: 'No location/search side effects on home',
       );
-      await tester.ensureVisible(find.text('동반 매장'));
-      await tester.tap(find.text('동반 매장'));
+      await tester.ensureVisible(find.text('주변 동반 매장'));
+      await tester.tap(find.text('주변 동반 매장'));
       await tester.pumpAndSettle();
       expect(find.text('내 주변 동반 매장'), findsOneWidget);
       await tester.tap(find.text('지도 보기'));

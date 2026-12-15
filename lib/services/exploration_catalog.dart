@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import '../models/walk_data.dart';
 import 'pet_place_catalog.dart';
 
@@ -27,9 +28,17 @@ class ExplorationCatalog {
         ),
       );
   static Future<ExplorationCatalog> load() async {
-    final catalog = PetPlaceCatalog.fromJson(
+    return compute(
+      parse,
       await rootBundle.loadString('assets/data/pet_tour_places.json'),
+      debugLabel: 'exploration-catalog',
     );
+  }
+
+  /// Pure parser: mobile runs this away from the UI isolate. Web compute uses
+  /// its existing event loop, so it is not claimed as a Web worker optimization.
+  static ExplorationCatalog parse(String source) {
+    final catalog = PetPlaceCatalog.fromJson(source);
     final specs = [
       (
         id: 'tour-pet-126532',

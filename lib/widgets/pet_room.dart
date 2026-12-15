@@ -29,138 +29,172 @@ class _PetRoomState extends State<PetRoom> with SingleTickerProviderStateMixin {
     duration: const Duration(milliseconds: 900),
   );
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) reaction.reset();
+  }
+
+  void react() {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      reaction.reset();
+      return;
+    }
+    reaction.forward(from: 0);
+  }
+
+  @override
   void dispose() {
     reaction.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: '${widget.name} 쓰다듬기',
-    child: GestureDetector(
-      onTap: () => reaction.forward(from: 0),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadius.room),
-        child: AspectRatio(
-          aspectRatio: 869 / 515,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (widget.character == 'original')
-                Image.asset(
-                  'assets/images/pixel_room.png',
-                  fit: BoxFit.fill,
-                  filterQuality: FilterQuality.none,
-                ),
-              if (widget.character != 'original')
-                AnimatedBuilder(
-                  animation: reaction,
-                  builder: (context, _) => CustomPaint(
-                    painter: PixelRoomPainter(
-                      widget.character,
-                      reaction.isAnimating ? reaction.value : 0,
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: Semantics(
+      button: true,
+      label: '${widget.name} 쓰다듬기',
+      child: GestureDetector(
+        onTap: react,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.room),
+          child: AspectRatio(
+            aspectRatio: 869 / 515,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (widget.character == 'original')
+                  RepaintBoundary(
+                    child: Image.asset(
+                      'assets/images/pixel_room.png',
+                      fit: BoxFit.fill,
+                      filterQuality: FilterQuality.none,
                     ),
                   ),
-                ),
-              for (final id
-                  in widget.equipment ??
-                      (widget.equipped == 'none'
-                          ? <String>{}
-                          : {widget.equipped}))
-                AnimatedBuilder(
-                  animation: reaction,
-                  builder: (context, _) => CustomPaint(
-                    painter: AccessoryPainter(
-                      id,
-                      jump:
-                          widget.character == 'original' ||
-                              !reaction.isAnimating
-                          ? 0
-                          : math.sin(reaction.value * math.pi) * 20,
-                    ),
-                  ),
-                ),
-              if (widget.pixelPhoto.isNotEmpty)
-                Align(
-                  alignment: const Alignment(.73, -.6),
-                  child: FractionallySizedBox(
-                    widthFactor: .15,
-                    heightFactor: .21,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: const Color(0xFFB88655),
-                          width: 4,
-                        ),
+                if (widget.character != 'original')
+                  AnimatedBuilder(
+                    animation: reaction,
+                    builder: (context, _) => CustomPaint(
+                      painter: PixelRoomPainter(
+                        widget.character,
+                        reaction.isAnimating ? reaction.value : 0,
                       ),
-                      child: PetPhoto(widget.pixelPhoto, pixel: true),
                     ),
                   ),
-                ),
-              LayoutBuilder(
-                builder: (context, constraints) => Stack(
-                  children: [
-                    for (final entry in widget.furniture.entries)
-                      Positioned(
-                        left:
-                            entry.value[0].clamp(0, .82) * constraints.maxWidth,
-                        top:
-                            entry.value[1].clamp(0, .75) *
-                            constraints.maxHeight,
-                        child: Semantics(
-                          container: true,
-                          label: entry.key == 'plant'
-                              ? '초록 화분'
-                              : entry.key == 'bed'
-                              ? '포근 침대'
-                              : entry.key == 'poster'
-                              ? '산책 발자국 액자'
-                              : '놀이 공',
-                          child: GestureDetector(
-                            onPanUpdate: widget.onMove == null
-                                ? null
-                                : (details) => widget.onMove!(entry.key, [
-                                    (entry.value[0] +
-                                            details.delta.dx /
-                                                constraints.maxWidth)
-                                        .clamp(0, .82),
-                                    (entry.value[1] +
-                                            details.delta.dy /
-                                                constraints.maxHeight)
-                                        .clamp(0, .75),
-                                  ]),
-                            child: CustomPaint(
-                              size: Size(
-                                constraints.maxWidth * .18,
-                                constraints.maxHeight * .25,
+                for (final id
+                    in widget.equipment ??
+                        (widget.equipped == 'none'
+                            ? <String>{}
+                            : {widget.equipped}))
+                  AnimatedBuilder(
+                    animation: reaction,
+                    builder: (context, _) => CustomPaint(
+                      painter: AccessoryPainter(
+                        id,
+                        jump:
+                            widget.character == 'original' ||
+                                !reaction.isAnimating
+                            ? 0
+                            : math.sin(reaction.value * math.pi) * 20,
+                      ),
+                    ),
+                  ),
+                if (widget.pixelPhoto.isNotEmpty)
+                  Align(
+                    alignment: const Alignment(.73, -.6),
+                    child: FractionallySizedBox(
+                      widthFactor: .15,
+                      heightFactor: .21,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: const Color(0xFFB88655),
+                            width: 4,
+                          ),
+                        ),
+                        child: PetPhoto(widget.pixelPhoto, pixel: true),
+                      ),
+                    ),
+                  ),
+                LayoutBuilder(
+                  builder: (context, constraints) => Stack(
+                    children: [
+                      for (final entry in widget.furniture.entries)
+                        Positioned(
+                          left:
+                              entry.value[0].clamp(0, .82) *
+                              constraints.maxWidth,
+                          top:
+                              entry.value[1].clamp(0, .75) *
+                              constraints.maxHeight,
+                          child: Semantics(
+                            container: true,
+                            label: entry.key == 'plant'
+                                ? '초록 화분'
+                                : entry.key == 'bed'
+                                ? '포근 침대'
+                                : entry.key == 'poster'
+                                ? '산책 발자국 액자'
+                                : '놀이 공',
+                            child: GestureDetector(
+                              onPanUpdate: widget.onMove == null
+                                  ? null
+                                  : (details) => widget.onMove!(entry.key, [
+                                      (entry.value[0] +
+                                              details.delta.dx /
+                                                  constraints.maxWidth)
+                                          .clamp(0, .82),
+                                      (entry.value[1] +
+                                              details.delta.dy /
+                                                  constraints.maxHeight)
+                                          .clamp(0, .75),
+                                    ]),
+                              child: CustomPaint(
+                                size: Size(
+                                  constraints.maxWidth * .18,
+                                  constraints.maxHeight * .25,
+                                ),
+                                painter: FurniturePainter(entry.key),
                               ),
-                              painter: FurniturePainter(entry.key),
                             ),
                           ),
                         ),
-                      ),
-                  ],
-                ),
-              ),
-              AnimatedBuilder(
-                animation: reaction,
-                builder: (context, _) => Align(
-                  alignment: Alignment(0, -.5 - reaction.value * .35),
-                  child: Opacity(
-                    opacity: reaction.isAnimating ? 1 - reaction.value : 0,
-                    child: Transform.scale(
-                      scale: 1 + reaction.value * .6,
-                      child: const Icon(
-                        Icons.favorite,
-                        color: Color(0xFFEA7979),
-                        size: 38,
-                      ),
-                    ),
+                    ],
                   ),
                 ),
-              ),
-            ],
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final travel =
+                        math.max(0.0, constraints.maxHeight - 38) * .175;
+                    return Align(
+                      alignment: const Alignment(0, -.5),
+                      child: AnimatedBuilder(
+                        animation: reaction,
+                        child: const Icon(
+                          Icons.favorite,
+                          color: Color(0xFFEA7979),
+                          size: 38,
+                        ),
+                        builder: (context, heart) {
+                          final progress = Curves.easeOutCubic.transform(
+                            reaction.value,
+                          );
+                          return Transform.translate(
+                            offset: Offset(0, -travel * progress),
+                            child: Opacity(
+                              opacity: reaction.isAnimating ? 1 - progress : 0,
+                              child: Transform.scale(
+                                scale: 1 + progress * .35,
+                                child: heart,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ),

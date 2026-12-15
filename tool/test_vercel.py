@@ -11,6 +11,18 @@ from audit_vercel_upload import audit_manifest, expected_paths
 ROOT = Path(__file__).resolve().parents[1]
 
 class VercelReadinessTests(unittest.TestCase):
+    def test_vworld_live_tiles_disable_browser_and_cdn_cache(self):
+        config = json.loads((ROOT / 'vercel.json').read_text())
+        route = next(r for r in config['routes'] if r.get('src') == '/api/vworld-tiles')
+        for header in ('Cache-Control', 'CDN-Cache-Control', 'Vercel-CDN-Cache-Control'):
+            self.assertEqual(route['headers'][header], 'no-store')
+
+    def test_place_api_explicitly_disables_cache_before_filesystem_routing(self):
+        routes = json.loads((ROOT / 'vercel.json').read_text())['routes']
+        index = next(i for i, r in enumerate(routes) if r.get('src') == '/api/places')
+        self.assertEqual(routes[index]['headers']['Cache-Control'], 'no-store')
+        self.assertLess(index, next(i for i, r in enumerate(routes) if r.get('handle') == 'filesystem'))
+
     def test_upload_manifest_requires_sources_and_excludes_private_files(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
@@ -58,9 +70,10 @@ class VercelReadinessTests(unittest.TestCase):
             self.assertFalse(audit_bundle(root, environment={})['passed'])
 
     def test_build_does_not_inherit_defines_or_debug_echo(self):
-        env = build_environment({'DART_DEFINES': 'fixture', 'VWORLD_API_KEY': 'fixture', 'DEBUG': '1', 'PATH': 'keep'})
+        env = build_environment({'DART_DEFINES': 'fixture', 'VWORLD_API_KEY': 'fixture', 'KAKAO_REST_API_KEY': 'server-only', 'DEBUG': '1', 'PATH': 'keep'})
         self.assertNotIn('DART_DEFINES', env)
         self.assertNotIn('VWORLD_API_KEY', env)
+        self.assertNotIn('KAKAO_REST_API_KEY', env)
         self.assertNotIn('DEBUG', env)
         self.assertEqual(env['PATH'], 'keep')
 

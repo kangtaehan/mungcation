@@ -33,6 +33,7 @@ android {
 
     defaultConfig {
         applicationId = "com.mungcation.mungcation"
+        manifestPlaceholders["mungcationLabel"] = "멍케이션"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -56,6 +57,7 @@ android {
             // data when its debug signing certificate differs from this SDK.
             if (providers.gradleProperty("mungcationEmulator").orNull == "true") {
                 applicationIdSuffix = ".emulator"
+                manifestPlaceholders["mungcationLabel"] = "멍케이션 테스트"
             }
         }
         release {

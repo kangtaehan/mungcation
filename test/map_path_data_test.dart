@@ -2,7 +2,8 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mungcation/models/walk_data.dart';
 import 'package:mungcation/services/android_map_configuration.dart';
-import 'package:mungcation/services/illustrated_map_style.dart';
+import 'package:mungcation/widgets/map_path_data.dart';
+import 'package:mungcation/services/vworld_navigation_style.dart';
 import 'android_services_test.dart' show MemoryMapSettings;
 
 void main() {
@@ -31,28 +32,17 @@ void main() {
     next.dispose();
   });
 
-  test(
-    'style uses actual vector geometry and heights without invented buildings',
-    () {
-      final style = illustratedMapStyle();
-      expect(style['version'], 8);
-      expect(
-        (style['sources'] as Map)['openmaptiles']['url'],
-        'https://tiles.openfreemap.org/planet',
-      );
-      final layers = style['layers'] as List;
-      final buildings = layers.singleWhere((l) => l['id'] == 'buildings');
-      expect(buildings['type'], 'fill-extrusion');
-      expect(buildings['source-layer'], 'building');
-      expect(buildings['paint']['fill-extrusion-height'], [
-        'coalesce',
-        ['get', 'render_height'],
-        0,
-      ]);
-      expect(layers.any((l) => l['id'] == 'park'), isTrue);
-      expect(jsonEncode(style), isNot(contains('api_key')));
-    },
-  );
+  test('retired vector basemap is replaced by VWorld raster only', () {
+    final endpoints = const AndroidMapEndpoints().withVWorldProxy(
+      'https://example.com/api/vworld-tiles',
+    );
+    final style = vworldNavigationStyle(endpoints);
+    expect(style['version'], 8);
+    expect((style['sources'] as Map).keys, ['vworld']);
+    expect(style['glyphs'], isNull);
+    expect(jsonEncode(style), isNot(contains('fill-extrusion')));
+    expect(jsonEncode(style), isNot(contains('openfreemap')));
+  });
 
   test('vector paths preserve pause breaks and invalid coordinate gaps', () {
     final now = DateTime(2026);
@@ -60,14 +50,7 @@ void main() {
     final b = GeoSample(37.501, 127, 5, now);
     final c = GeoSample(37.502, 127, 5, now, breakBefore: true);
     final d = GeoSample(37.503, 127, 5, now);
-    final data = illustratedPathData([
-      a,
-      b,
-      c,
-      d,
-      GeoSample(999, 0, 5, now),
-      a,
-    ]);
+    final data = mapPathData([a, b, c, d, GeoSample(999, 0, 5, now), a]);
     final features = data['features'] as List;
     expect(features, hasLength(2));
     expect(features.first['geometry']['coordinates'], [
@@ -78,6 +61,6 @@ void main() {
       [127.0, 37.502],
       [127.0, 37.503],
     ]);
-    expect(illustratedPathData([])['features'], isEmpty);
+    expect(mapPathData([])['features'], isEmpty);
   });
 }

@@ -7,8 +7,10 @@ import 'package:mungcation/widgets/home_dashboard.dart';
 import 'package:mungcation/widgets/map_explorer_layout.dart';
 import 'package:mungcation/widgets/pet_room.dart';
 import 'package:mungcation/features/shop_page.dart';
+import 'package:mungcation/features/walk_history_page.dart';
+import 'package:mungcation/services/app_controller.dart';
 import 'controller_test.dart' show MemoryRepository;
-import 'walk_test.dart' show FakeLocation;
+import 'walk_test.dart' show FakeLocation, makeDraft;
 import 'walking_reroute_test.dart' show CapturingMaps;
 
 void viewport(
@@ -32,6 +34,43 @@ void viewport(
 }
 
 void main() {
+  testWidgets('weekly distance chart fits large type on a small phone', (
+    tester,
+  ) async {
+    viewport(tester, const Size(320, 568), 2.5);
+    final app = AppController(MemoryRepository());
+    await app.load();
+    addTearDown(app.dispose);
+    final now = DateTime.now();
+    await app.finishWalk(
+      makeDraft('chart', now),
+      now.add(const Duration(minutes: 2)),
+    );
+    await tester.pumpWidget(
+      MaterialApp(home: WalkHistoryPage(controller: app)),
+    );
+    await tester.scrollUntilVisible(
+      find.text('최근 7일 산책 거리'),
+      160,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('walk statistics use the shared reading width on wide screens', (
+    tester,
+  ) async {
+    viewport(tester, const Size(1280, 800), 1);
+    final app = AppController(MemoryRepository());
+    await app.load();
+    addTearDown(app.dispose);
+    await tester.pumpWidget(
+      MaterialApp(home: WalkHistoryPage(controller: app)),
+    );
+    final list = tester.getRect(find.byType(ListView));
+    expect(list.width, lessThanOrEqualTo(720));
+    expect(list.center.dx, 640);
+  });
   testWidgets(
     'expanded map sheet survives a compact viewport and remains operable',
     (tester) async {
@@ -126,7 +165,7 @@ void main() {
           isNull,
           reason: 'home must fit ${scenario.size} at ${scenario.scale}',
         );
-        for (final tab in ['상점', '마이', '지도', '홈']) {
+        for (final tab in ['아이템 상점', '마이', '지도', '홈']) {
           await tester.tap(find.text(tab).last);
           await tester.pumpAndSettle();
           expect(
@@ -134,7 +173,7 @@ void main() {
             isNull,
             reason: '$tab must fit ${scenario.size} at ${scenario.scale}',
           );
-          if (tab == '상점') {
+          if (tab == '아이템 상점') {
             await tester.scrollUntilVisible(
               find.byType(PetRoom),
               100,
@@ -241,7 +280,6 @@ void main() {
             walkInProgress: false,
             onNotifications: () {},
             onWalk: () {},
-            onMap: () {},
             onPlaces: () {},
             onDecorate: () {},
             onHistory: () {},
@@ -251,13 +289,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('산책 지도'),
+      find.text('주변 동반 매장'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
     final firstCard = find
-        .ancestor(of: find.text('산책 지도'), matching: find.byType(InkWell))
+        .ancestor(of: find.text('주변 동반 매장'), matching: find.byType(InkWell))
         .first;
     final lastCard = find
         .ancestor(of: find.text('내 방 꾸미기'), matching: find.byType(InkWell))

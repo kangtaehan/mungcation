@@ -67,10 +67,16 @@ void main() {
         expect(find.text('321 P'), findsOneWidget);
         expect(find.text('45 / 100 XP'), findsOneWidget);
         await tester.scrollUntilVisible(
-          find.text('더보기'),
-          250,
-          scrollable: find.byType(Scrollable).first,
+          find.text('더보기').hitTestable(),
+          150,
+          scrollable: find
+              .descendant(
+                of: find.byType(HomePage),
+                matching: find.byType(Scrollable),
+              )
+              .first,
         );
+        await tester.pumpAndSettle();
         await tester.tap(find.text('더보기'));
         await tester.pumpAndSettle();
         expect(find.byType(WalkHistoryPage), findsOneWidget);

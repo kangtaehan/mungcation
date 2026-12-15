@@ -104,7 +104,7 @@ void main() {
     },
   );
   testWidgets(
-    'VWorld outage switches the whole basemap and attribution, preserving the camera and route',
+    'VWorld outage never changes the basemap or attribution and retries only VWorld',
     (tester) async {
       tester.view.physicalSize = const Size(320, 640);
       tester.view.devicePixelRatio = 1;
@@ -137,13 +137,14 @@ void main() {
       );
       await tester.pump();
       await tester.pump();
-      await tester.tap(find.text('기본 지도'));
-      await tester.pumpAndSettle();
+      expect(find.text('기본 지도'), findsNothing);
+      expect(find.text('브이월드 연결에 실패했어요. 재시도해 주세요.'), findsOneWidget);
       expect(
         tester.widget<TileLayer>(find.byType(TileLayer)).urlTemplate,
-        contains('openstreetmap'),
+        original.urlTemplate,
       );
-      expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
+      expect(find.text('© OpenStreetMap contributors'), findsNothing);
+      expect(find.text('공간정보 오픈플랫폼(브이월드)'), findsOneWidget);
       expect(
         MapCamera.of(tester.element(find.byType(TileLayer))).center,
         oldCenter,
@@ -155,17 +156,17 @@ void main() {
       expect(
         config.value.isVWorld,
         true,
-        reason: 'An outage fallback must not rewrite saved preferences.',
+        reason: 'An outage must never change providers or saved preferences.',
       );
+      await tester.tap(find.text('재시도'));
+      await tester.pumpAndSettle();
       original.errorTileCallback!(
         ErrorTile(),
         StateError('late old tile'),
         StackTrace.current,
       );
       await tester.pump();
-      expect(find.text('지도 타일을 불러오지 못했어요.'), findsNothing);
-      await tester.tap(find.text('브이월드 재시도'));
-      await tester.pumpAndSettle();
+      expect(find.text('브이월드 연결에 실패했어요. 재시도해 주세요.'), findsNothing);
       expect(
         tester.widget<TileLayer>(find.byType(TileLayer)).urlTemplate,
         contains('api.vworld.kr'),
@@ -206,8 +207,8 @@ void main() {
       );
       await tester.tap(find.text('설정 열기'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ChoiceChip, '브이월드'));
-      await tester.pumpAndSettle();
+      expect(find.text('배경 지도 · 브이월드'), findsOneWidget);
+      expect(find.byType(ChoiceChip), findsNothing);
       await tester.ensureVisible(find.text('지도 설정 저장'));
       await tester.tap(find.text('지도 설정 저장'));
       await tester.pumpAndSettle();

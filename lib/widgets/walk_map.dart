@@ -1,12 +1,15 @@
 import 'android_walk_map.dart';
-import 'illustrated_walk_map.dart';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart' show TileProvider;
 import '../models/walk_data.dart';
 import '../services/android_map_configuration.dart';
+import 'map_explorer_layout.dart';
+import 'vworld_navigation_map.dart';
+import 'vworld_scene_map.dart';
+import '../services/vworld_scene_protocol.dart';
+import '../services/garden_scene_driver.dart';
 
 class WalkMap extends StatefulWidget {
   final List<GeoSample> samples, route;
@@ -15,7 +18,11 @@ class WalkMap extends StatefulWidget {
   final GeoSample? current;
   final ValueChanged<String>? onPlace;
   final int centerRequest;
+  final int focusRequest;
   final bool fit, enabled;
+  final bool focusPlaces;
+  final bool navigationActive;
+  final String? navigationLabel;
   final bool showBadge;
   final Color routeColor;
   final AndroidMapConfiguration? configuration;
@@ -29,7 +36,11 @@ class WalkMap extends StatefulWidget {
     this.current,
     this.onPlace,
     this.centerRequest = 0,
+    this.focusRequest = 0,
     this.fit = false,
+    this.focusPlaces = false,
+    this.navigationActive = false,
+    this.navigationLabel,
     this.enabled = true,
     this.showBadge = true,
     this.routeColor = const Color(0xFF28734E),
@@ -43,106 +54,14 @@ class WalkMap extends StatefulWidget {
 class _WalkMapState extends State<WalkMap> {
   late final AndroidMapConfiguration configuration =
       widget.configuration ?? AndroidMapConfiguration.instance;
-  bool get configuredRaster =>
-      configuration.value.tiles != const AndroidMapEndpoints().tiles;
-  MethodChannel? channel;
-  String? error;
-  bool classicFallback = false;
+  bool navigation3D = true;
   bool get supported => !kIsWeb && (Platform.isIOS || Platform.isAndroid);
-  @override
-  void initState() {
-    super.initState();
-    configuration.addListener(basemapChanged);
-  }
-
-  void basemapChanged() {
-    if (mounted) setState(() => classicFallback = false);
-    if (configuredRaster) {
-      channel?.setMethodCallHandler(null);
-      channel = null;
-    }
-  }
-
-  Map<String, dynamic> payload({bool center = false, bool fit = false}) {
-    final segments = <List<Map<String, dynamic>>>[];
-    var segment = <Map<String, dynamic>>[];
-    final footprints = <Map<String, dynamic>>[];
-    GeoSample? last;
-    for (final sample in widget.samples) {
-      if (sample.breakBefore && segment.isNotEmpty) {
-        segments.add(segment);
-        segment = [];
-        last = null;
-      }
-      segment.add(sample.toJson());
-      if (last == null || distanceBetween(last, sample) >= 20) {
-        footprints.add(sample.toJson());
-        last = sample;
-      }
-    }
-    if (segment.isNotEmpty) segments.add(segment);
-    return {
-      'segments': segments,
-      'route': widget.route.map((e) => e.toJson()).toList(),
-      'footprints': footprints.length > 400
-          ? footprints.sublist(footprints.length - 400)
-          : footprints,
-      'places': widget.places
-          .map(
-            (place) => {
-              ...place.toMap(),
-              if (place.mapSubtitle(widget.placeLabels[place.id])
-                  case final label?)
-                'subtitle': label,
-            },
-          )
-          .toList(),
-      'current': widget.current?.toJson(),
-      'center': center,
-      'fit': widget.fit || fit,
-      'routeColor': widget.routeColor.toARGB32(),
-    };
-  }
 
   @override
   void didUpdateWidget(WalkMap old) {
     super.didUpdateWidget(old);
-    final newRoute = old.route != widget.route && widget.route.isNotEmpty;
-    final newPlaces = old.places != widget.places && widget.places.isNotEmpty;
-    if (old.samples.length != widget.samples.length ||
-        old.samples.lastOrNull?.time != widget.samples.lastOrNull?.time ||
-        old.current?.time != widget.current?.time ||
-        newRoute ||
-        newPlaces ||
-        old.route.isNotEmpty != widget.route.isNotEmpty ||
-        old.places.isNotEmpty != widget.places.isNotEmpty ||
-        old.placeLabels != widget.placeLabels ||
-        old.centerRequest != widget.centerRequest) {
-      send(
-        center: old.centerRequest != widget.centerRequest,
-        fit: newRoute || newPlaces,
-      );
-    }
-  }
-
-  Future<void> send({bool center = false, bool fit = false}) async {
-    if (channel == null || configuredRaster) return;
-    try {
-      await channel!.invokeMethod<void>(
-        'update',
-        payload(center: center, fit: fit),
-      );
-      if (error != null && mounted) setState(() => error = null);
-    } catch (_) {
-      if (mounted) setState(() => error = '지도를 갱신하지 못했어요. 화면을 다시 열어 주세요.');
-    }
-  }
-
-  @override
-  void dispose() {
-    configuration.removeListener(basemapChanged);
-    channel?.setMethodCallHandler(null);
-    super.dispose();
+    if (!old.navigationActive && widget.navigationActive) navigation3D = true;
+    if (old.focusRequest != widget.focusRequest) navigation3D = false;
   }
 
   @override
@@ -158,77 +77,109 @@ class _WalkMapState extends State<WalkMap> {
         child: Center(child: Icon(Icons.map_outlined)),
       );
     if (supported &&
-        configuration.illustrated &&
-        !classicFallback &&
-        widget.tileProvider == null)
-      return IllustratedWalkMap(
+        configuration.preferGarden &&
+        widget.tileProvider == null) {
+      return VWorldSceneMap(
+        key: const ValueKey('garden-native-map'),
+        garden: true,
+        endpoints: configuration.value,
+        current: widget.current,
         samples: widget.samples,
         route: widget.route,
         places: widget.places,
         placeLabels: widget.placeLabels,
-        current: widget.current,
         onPlace: widget.onPlace,
+        navigationActive: widget.navigationActive,
+        instruction: widget.navigationLabel,
         centerRequest: widget.centerRequest,
-        fit: widget.fit,
-        showBadge: widget.showBadge,
+        focusRequest: widget.focusRequest,
+        focusPlaces: widget.focusPlaces,
+        overview: widget.fit,
         routeColor: widget.routeColor,
-        onFallback: () => setState(() => classicFallback = true),
+        driverFactory: () => GardenSceneDriver(),
+        documentLoader: (_) async => '',
+        onFlat: () {},
       );
-    if (kIsWeb || Platform.isAndroid || configuredRaster)
-      return AndroidWalkMap(
-        configuration: configuration,
-        tileProvider: widget.tileProvider,
-        showBadge: widget.showBadge,
+    }
+    final nativeNavigation =
+        supported &&
+        configuration.canDisplayVWorld &&
+        widget.navigationActive &&
+        widget.route.length > 1 &&
+        widget.tileProvider == null;
+    final buildingScene =
+        supported &&
+        configuration.canDisplayVWorld &&
+        vworldSceneKey(configuration.value) != null &&
+        widget.tileProvider == null;
+    if (supported &&
+        configuration.canDisplayVWorld &&
+        vworldSceneKey(configuration.value) != null &&
+        navigation3D &&
+        widget.tileProvider == null) {
+      return VWorldSceneMap(
+        key: ValueKey('buildings-${configuration.value.tiles}'),
+        endpoints: configuration.value,
+        current: widget.current,
         samples: widget.samples,
         route: widget.route,
         places: widget.places,
         placeLabels: widget.placeLabels,
-        current: widget.current,
         onPlace: widget.onPlace,
+        navigationActive: widget.navigationActive,
+        instruction: widget.navigationLabel,
         centerRequest: widget.centerRequest,
-        fit: widget.fit,
+        focusRequest: widget.focusRequest,
+        focusPlaces: widget.focusPlaces,
+        overview: widget.fit,
         routeColor: widget.routeColor,
+        onFlat: () => setState(() => navigation3D = false),
       );
-    if (!supported)
-      return const ColoredBox(
-        color: Color(0xFFE8F0E7),
-        child: Center(
-          child: Padding(
-            padding: EdgeInsets.all(20),
-            child: Text(
-              '실제 지도는 Android 또는 iPhone에서 사용할 수 있어요.',
-              textAlign: TextAlign.center,
-            ),
-          ),
-        ),
+    }
+    if (nativeNavigation && navigation3D) {
+      return VWorldNavigationMap(
+        key: ValueKey(configuration.value.tiles),
+        endpoints: configuration.value,
+        samples: widget.samples,
+        route: widget.route,
+        current: widget.current,
+        instruction: widget.navigationLabel,
+        routeColor: widget.routeColor,
+        centerRequest: widget.centerRequest,
+        onFlat: () => setState(() => navigation3D = false),
       );
+    }
+    final raster = AndroidWalkMap(
+      navigationActive: widget.navigationActive,
+      navigationLabel: widget.navigationLabel,
+      configuration: configuration,
+      tileProvider: widget.tileProvider,
+      showBadge: widget.showBadge,
+      samples: widget.samples,
+      route: widget.route,
+      places: widget.places,
+      placeLabels: widget.placeLabels,
+      current: widget.current,
+      onPlace: widget.onPlace,
+      centerRequest: widget.centerRequest,
+      focusRequest: widget.focusRequest,
+      fit: widget.fit,
+      focusPlaces: widget.focusPlaces,
+      routeColor: widget.routeColor,
+    );
+    if (!nativeNavigation && !buildingScene) return raster;
     return Stack(
       children: [
-        Positioned.fill(
-          child: UiKitView(
-            viewType: 'mungcation/map',
-            creationParams: payload(
-              fit:
-                  widget.fit ||
-                  widget.route.isNotEmpty ||
-                  widget.places.isNotEmpty,
-            ),
-            creationParamsCodec: const StandardMessageCodec(),
-            onPlatformViewCreated: (id) {
-              channel = MethodChannel('mungcation/map/$id');
-              channel!.setMethodCallHandler((call) async {
-                if (call.method == 'selectPlace')
-                  widget.onPlace?.call(call.arguments as String);
-              });
-              send();
-            },
+        Positioned.fill(child: raster),
+        Positioned(
+          right: 12,
+          bottom: MapSheetInset.of(context) + 40,
+          child: IconButton.filledTonal(
+            tooltip: '3D 지도 보기',
+            onPressed: () => setState(() => navigation3D = true),
+            icon: const Icon(Icons.view_in_ar_outlined),
           ),
         ),
-        if (error != null)
-          Align(
-            alignment: Alignment.topCenter,
-            child: Material(color: Colors.white, child: Text(error!)),
-          ),
       ],
     );
   }

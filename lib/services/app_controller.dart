@@ -188,8 +188,13 @@ class AppController extends ChangeNotifier {
       ],
     ),
   );
-  Future<bool> checkpoint(WalkDraft draft) =>
-      update((d) => d.copyWith(draft: draft));
+  Future<bool> checkpoint(WalkDraft draft) => update((d) {
+    if (d.draft?.id != draft.id &&
+        d.realWalks.any((walk) => walk.id == draft.id)) {
+      return d;
+    }
+    return d.copyWith(draft: draft);
+  });
   Future<bool> discardDraft() => update((d) => d.copyWith(clearDraft: true));
   Future<WalkRecord?> finishWalk(WalkDraft draft, DateTime now) async {
     final pendingCatalog = _explorationLoading;
@@ -204,7 +209,7 @@ class AppController extends ChangeNotifier {
       final existing = d.realWalks.where((e) => e.id == draft.id).firstOrNull;
       if (existing != null) {
         result = existing;
-        return d.copyWith(clearDraft: true);
+        return d.draft?.id == draft.id ? d.copyWith(clearDraft: true) : d;
       }
       final day = RewardPolicy.day(now),
           earned = d.dailyRewards[RewardPolicy.day(now)] ?? 0;
@@ -262,7 +267,7 @@ class AppController extends ChangeNotifier {
         coins: d.coins + points,
         xp: d.xp + xp,
         realWalks: [record, ...d.realWalks],
-        clearDraft: true,
+        clearDraft: d.draft?.id == draft.id,
         rewardedPlaces: ledger,
         dailyRewards: {...d.dailyRewards, day: earned + points},
         wallet: points == 0
@@ -356,17 +361,22 @@ class AppController extends ChangeNotifier {
     return saved;
   }
 
-  Future<bool> toggleSavedPlace(PlaceInfo place) => update((d) {
-    final saved = {...d.savedPlaces};
-    if (saved.containsKey(place.id)) {
-      saved.remove(place.id);
-    } else {
-      saved[place.id] = SavedPlace(place: place);
-    }
-    return d.copyWith(savedPlaces: saved);
-  });
+  Future<bool> toggleSavedPlace(PlaceInfo place) {
+    if (place.isEphemeral) return Future.value(false);
+    return update((d) {
+      final saved = {...d.savedPlaces};
+      if (saved.containsKey(place.id)) {
+        saved.remove(place.id);
+      } else {
+        saved[place.id] = SavedPlace(place: place);
+      }
+      return d.copyWith(savedPlaces: saved);
+    });
+  }
+
   Future<bool> savePlaceNote(PlaceInfo place, String note, PetAccess access) {
-    if (note.trim().length > 2000) return Future.value(false);
+    if (place.isEphemeral || note.trim().length > 2000)
+      return Future.value(false);
     return update(
       (d) => d.copyWith(
         savedPlaces: {
@@ -385,6 +395,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<bool> savePlacePreparation(PlaceInfo place, Set<String> items) {
+    if (place.isEphemeral) return Future.value(false);
     final checked = Set<String>.unmodifiable(items);
     if (!SavedPlace.preparationItems.keys.toSet().containsAll(checked))
       return Future.value(false);

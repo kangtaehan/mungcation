@@ -311,16 +311,15 @@ void main() {
       await tester.tap(find.text('획득한 산책 기록'));
       await tester.pumpAndSettle();
       expect(find.byType(WalkResultPage), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('이 산책에서 획득한 탐험 배지'),
-        200,
-        scrollable: find
-            .descendant(
-              of: find.byType(WalkResultPage),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
+      // The map deliberately consumes drags over its viewport. Scroll the
+      // record from its lower text area, as a user does, rather than dragging
+      // the Scrollable's centre (which can land inside the interactive map).
+      final badge = find.text('이 산책에서 획득한 탐험 배지');
+      for (var i = 0; i < 12 && badge.hitTestable().evaluate().isEmpty; i++) {
+        await tester.dragFrom(const Offset(300, 620), const Offset(0, -180));
+        await tester.pumpAndSettle();
+      }
+      expect(badge.hitTestable(), findsOneWidget);
       expect(find.text('이 산책에서 획득한 탐험 배지'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await app.deleteAllLocationData();

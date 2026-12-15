@@ -25,6 +25,10 @@ abstract interface class NearbyPlaceProvider {
   Future<List<PlaceInfo>> discoverNearby(GeoSample center);
 }
 
+abstract interface class GeneralPlaceProvider {
+  Future<List<PlaceInfo>> searchGeneral(String query, GeoSample? center);
+}
+
 class AppleMapService implements MapService {
   static const channel = MethodChannel('mungcation/maps');
   @override

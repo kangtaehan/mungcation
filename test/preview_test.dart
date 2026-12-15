@@ -25,7 +25,7 @@ void main() {
       await tester.tapAt(tester.getCenter(map));
       await tester.pumpAndSettle();
       expect(find.text('이 경로로 산책 시작'), findsOneWidget);
-      await tester.tap(find.text('상점'));
+      await tester.tap(find.text('아이템 상점'));
       await tester.pumpAndSettle();
       expect(find.text('핑크 리본'), findsOneWidget);
       await tester.tap(find.text('마이'));

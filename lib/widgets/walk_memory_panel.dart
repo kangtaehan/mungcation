@@ -45,6 +45,7 @@ class _WalkMemoryPanelState extends State<WalkMemoryPanel> {
       if (!widget.offerPhoto || record.photo.isNotEmpty) return;
       final capture = await showModalBottomSheet<bool>(
         context: context,
+        sheetAnimationStyle: modalMotion(context),
         showDragHandle: true,
         isScrollControlled: true,
         builder: (context) => SafeArea(

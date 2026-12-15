@@ -61,6 +61,20 @@ class AppChipLabel extends StatelessWidget {
   );
 }
 
+AnimationStyle modalMotion(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context)
+    ? AnimationStyle.noAnimation
+    : const AnimationStyle(
+        duration: Duration(milliseconds: 240),
+        reverseDuration: Duration(milliseconds: 180),
+      );
+
+class _WalkingPageTransition extends PredictiveBackPageTransitionsBuilder {
+  const _WalkingPageTransition();
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 280);
+}
+
 ThemeData mungcationTheme() {
   final base = ThemeData(
     useMaterial3: true,
@@ -77,6 +91,16 @@ ThemeData mungcationTheme() {
     borderRadius: BorderRadius.circular(AppRadius.control),
   );
   return base.copyWith(
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: _WalkingPageTransition(),
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
+        TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
+        TargetPlatform.fuchsia: FadeForwardsPageTransitionsBuilder(),
+      },
+    ),
     materialTapTargetSize: MaterialTapTargetSize.padded,
     visualDensity: VisualDensity.standard,
     iconTheme: const IconThemeData(size: AppIconSize.standard, color: forest),
@@ -232,6 +256,7 @@ Future<bool> confirm(
 }) async =>
     await showDialog<bool>(
       context: context,
+      animationStyle: modalMotion(context),
       builder: (context) => AlertDialog(
         title: Text(title),
         content: Text(message),

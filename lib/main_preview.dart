@@ -107,8 +107,8 @@ class _PreviewShellState extends State<PreviewShell> {
         NavigationDestination(icon: Icon(Icons.home_outlined), label: '홈'),
         NavigationDestination(icon: Icon(Icons.map_outlined), label: '지도'),
         NavigationDestination(
-          icon: Icon(Icons.storefront_outlined),
-          label: '상점',
+          icon: Icon(Icons.shopping_bag_outlined),
+          label: '아이템 상점',
         ),
         NavigationDestination(icon: Icon(Icons.pets_outlined), label: '마이'),
       ],
@@ -135,7 +135,6 @@ class _PreviewShellState extends State<PreviewShell> {
     duration: '42분',
     walkInProgress: walking,
     onWalk: () => setState(() => tab = 1),
-    onMap: () => setState(() => tab = 1),
     onPlaces: () => previewOnly('동반 매장 검색'),
     onDecorate: () => setState(() => tab = 2),
     onHistory: () => setState(() => tab = 3),

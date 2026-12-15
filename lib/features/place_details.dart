@@ -5,6 +5,7 @@ import '../models/saved_place.dart';
 import '../models/walk_data.dart';
 import '../services/app_controller.dart';
 import '../services/map_service.dart';
+import '../services/source_link.dart';
 import '../widgets/pet_admission_panel.dart';
 import '../widgets/outing_checklist.dart';
 import 'history_page.dart';
@@ -150,13 +151,17 @@ class _PlaceDetailsBody extends StatelessWidget {
                   OutlinedButton(
                     onPressed: () async {
                       try {
-                        await maps.openPlace(place);
+                        if (place.isEphemeral) {
+                          await openSourceLink(place.url);
+                        } else {
+                          await maps.openPlace(place);
+                        }
                       } catch (_) {
                         if (context.mounted)
                           feedback(context, '지도 앱을 열지 못했어요.');
                       }
                     },
-                    child: const Text('지도 앱에서 확인'),
+                    child: Text(place.isEphemeral ? '카카오맵 상세 보기' : '지도 앱에서 확인'),
                   ),
                   if (place.phone.isNotEmpty)
                     TextButton.icon(
@@ -216,11 +221,12 @@ class _PlaceDetailsBody extends StatelessWidget {
                 const Text(
                   '이 공원의 이름·위치 자료에는 동반 규정이 없고, 연결할 수 있는 동반 자료도 찾지 못했어요. 동반 불가라는 뜻은 아니며 관리기관 확인이 필요해요.',
                 ),
-              OutingChecklist(
-                key: ValueKey('outing-${place.id}'),
-                controller: controller,
-                place: place,
-              ),
+              if (!place.isEphemeral)
+                OutingChecklist(
+                  key: ValueKey('outing-${place.id}'),
+                  controller: controller,
+                  place: place,
+                ),
               const SizedBox(height: 12),
               Text(
                 '장소 출처: ${place.source}\n검색 시각: ${dateLabel(place.fetchedAt.toLocal())}',
@@ -230,51 +236,59 @@ class _PlaceDetailsBody extends StatelessWidget {
                   '공원 데이터 기준일: ${reference.year}-${reference.month.toString().padLeft(2, '0')}-${reference.day.toString().padLeft(2, '0')}',
                 ),
               const SizedBox(height: 16),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FilledButton.tonalIcon(
-                    onPressed: controller.busy
-                        ? null
-                        : () async {
-                            if (saved != null &&
-                                (saved.note.isNotEmpty ||
-                                    saved.access != PetAccess.unknown ||
-                                    saved.preparedAt != null) &&
-                                !await confirm(
+              if (place.isEphemeral)
+                const Text(
+                  '카카오 검색 결과 · 현재 검색에서만 표시해요. 즐겨찾기·메모·방문 보상에는 저장하지 않아요. 동반 미확인은 동반 불가라는 뜻이 아니에요.',
+                ),
+              if (!place.isEphemeral)
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.tonalIcon(
+                      onPressed: controller.busy
+                          ? null
+                          : () async {
+                              if (saved != null &&
+                                  (saved.note.isNotEmpty ||
+                                      saved.access != PetAccess.unknown ||
+                                      saved.preparedAt != null) &&
+                                  !await confirm(
+                                    context,
+                                    '즐겨찾기를 해제할까요?',
+                                    '이 장소의 개인 메모와 외출 준비 기록도 함께 삭제돼요.',
+                                    action: '해제',
+                                  ))
+                                return;
+                              if (context.mounted)
+                                await saveAction(
                                   context,
-                                  '즐겨찾기를 해제할까요?',
-                                  '이 장소의 개인 메모와 외출 준비 기록도 함께 삭제돼요.',
-                                  action: '해제',
-                                ))
-                              return;
-                            if (context.mounted)
-                              await saveAction(
-                                context,
-                                () => controller.toggleSavedPlace(place),
-                              );
-                          },
-                    icon: Icon(saved == null ? Icons.star_border : Icons.star),
-                    label: Text(saved == null ? '즐겨찾기 저장' : '즐겨찾기 해제'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: controller.busy
-                        ? null
-                        : () => showModalBottomSheet<void>(
-                            context: context,
-                            isScrollControlled: true,
-                            showDragHandle: true,
-                            builder: (context) => PlaceNoteEditor(
-                              place: place,
-                              controller: controller,
+                                  () => controller.toggleSavedPlace(place),
+                                );
+                            },
+                      icon: Icon(
+                        saved == null ? Icons.star_border : Icons.star,
+                      ),
+                      label: Text(saved == null ? '즐겨찾기 저장' : '즐겨찾기 해제'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: controller.busy
+                          ? null
+                          : () => showModalBottomSheet<void>(
+                              context: context,
+                              sheetAnimationStyle: modalMotion(context),
+                              isScrollControlled: true,
+                              showDragHandle: true,
+                              builder: (context) => PlaceNoteEditor(
+                                place: place,
+                                controller: controller,
+                              ),
                             ),
-                          ),
-                    icon: const Icon(Icons.edit_note),
-                    label: const Text('내 동반 조건 메모'),
-                  ),
-                ],
-              ),
+                      icon: const Icon(Icons.edit_note),
+                      label: const Text('내 동반 조건 메모'),
+                    ),
+                  ],
+                ),
               if (saved?.notedAt != null)
                 Card(
                   elevation: 0,

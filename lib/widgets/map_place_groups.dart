@@ -104,6 +104,7 @@ Future<void> showMapPlaceGroup(
   ValueChanged<String>? onPlace,
 }) => showModalBottomSheet<void>(
   context: context,
+  sheetAnimationStyle: modalMotion(context),
   isScrollControlled: true,
   useSafeArea: true,
   showDragHandle: true,

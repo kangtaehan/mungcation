@@ -231,7 +231,9 @@ class PlaceInfo {
     this.url = '',
     this.source = 'Apple 지도',
   });
+  bool get isEphemeral => id.startsWith('kakao-');
   bool get rewardEligible =>
+      !isEphemeral &&
       category == 'park' &&
       !(admission?.hasEvidence == true &&
           admission?.status == PetAdmissionStatus.notAllowed);
@@ -313,6 +315,7 @@ class PlaceInfo {
     'lon': location.longitude,
     'points': rewardEligible ? 30 : 0,
     'category': category,
+    'petAllowed': admission?.isAllowed == true,
   };
   PlaceInfo withAdmission(PetAdmission value) => PlaceInfo(
     id: id,
@@ -333,10 +336,22 @@ class PlaceInfo {
     final parts = [
       if (admission != null) admission!.mapLabel,
       if (admission == null && hasPublicParkLocation) '공원 · 동반 규정 미확인',
+      if (admission == null && isEphemeral) '일반 장소 · 동반 미확인',
       if (extra != null && extra.isNotEmpty) extra,
     ];
     return parts.isEmpty ? null : parts.join(' · ');
   }
+}
+
+class RouteTurn {
+  final double atMeters;
+  final GeoSample location;
+  final String instruction;
+  const RouteTurn({
+    required this.atMeters,
+    required this.location,
+    required this.instruction,
+  });
 }
 
 class WalkingRoute {
@@ -346,6 +361,7 @@ class WalkingRoute {
   final List<String> instructions;
   final RouteSafetyEvidence? safety;
   final bool safetyPreferred;
+  final List<RouteTurn> turns;
   WalkingRoute(
     this.name,
     this.meters,
@@ -355,6 +371,7 @@ class WalkingRoute {
     this.source = 'Apple 지도',
     this.safety,
     this.safetyPreferred = false,
+    this.turns = const [],
   });
   factory WalkingRoute.fromJson(Map<String, dynamic> j) => WalkingRoute(
     j['name'] as String,

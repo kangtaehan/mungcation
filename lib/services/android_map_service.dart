@@ -8,6 +8,7 @@ import '../models/walk_data.dart';
 import 'map_service.dart';
 import 'android_map_configuration.dart';
 import 'browser_links.dart';
+import 'route_turns.dart';
 
 class MapServiceFailure implements Exception {
   final String message;
@@ -257,6 +258,7 @@ class AndroidMapService implements MapService {
           seconds,
           coordinates,
           instructions,
+          turns: osrmRouteTurns(route['legs'] as List? ?? const [], now()),
           source: Uri.parse(base).host == 'routing.openstreetmap.de'
               ? 'OpenStreetMap · FOSSGIS OSRM 도보'
               : 'OpenStreetMap · OSRM 보행자 서버',

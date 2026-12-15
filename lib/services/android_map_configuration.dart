@@ -14,7 +14,25 @@ class AndroidMapEndpoints {
 
   bool get isVWorld {
     final host = Uri.tryParse(tiles)?.host ?? '';
-    return host == 'vworld.kr' || host.endsWith('.vworld.kr');
+    return host == 'vworld.kr' ||
+        host.endsWith('.vworld.kr') ||
+        usesVWorldProxy;
+  }
+
+  bool get usesVWorldProxy => Uri.tryParse(tiles)?.path == '/api/vworld-tiles';
+
+  AndroidMapEndpoints withVWorldProxy(String endpoint) {
+    https(endpoint);
+    final uri = Uri.parse(endpoint);
+    if (uri.hasQuery || uri.path != '/api/vworld-tiles')
+      throw const FormatException('브이월드 서버의 /api/vworld-tiles HTTPS 주소가 필요해요.');
+    return AndroidMapEndpoints(
+      tiles: '$endpoint?z={z}&x={x}&y={y}',
+      attribution: '공간정보 오픈플랫폼(브이월드)',
+      attributionUrl: 'https://www.vworld.kr/',
+      search: search,
+      routing: routing,
+    );
   }
 
   bool get cacheTilesOnDisk => !isVWorld;
@@ -108,14 +126,34 @@ class PreferencesMapSettings implements MapSettingsStore {
 }
 
 class AndroidMapConfiguration extends ChangeNotifier {
-  static final instance = AndroidMapConfiguration();
+  static final instance = AndroidMapConfiguration(
+    enforceVWorld: kIsWeb,
+    preferGarden: !kIsWeb,
+  );
   final MapSettingsStore store;
+
+  /// Immutable production policy; constructor injection keeps legacy renderer
+  /// tests isolated. No persisted/user preference can disable the app policy.
+  final bool enforceVWorld;
+
+  /// User-approved mobile vector design. Existing service URLs and keys stay stored.
+  final bool preferGarden;
   late final AndroidMapEndpoints defaults;
   AndroidMapConfiguration({
     MapSettingsStore? store,
     String vworldKey = const String.fromEnvironment('VWORLD_API_KEY'),
+    String? vworldProxyUrl,
+    this.enforceVWorld = false,
+    this.preferGarden = false,
   }) : store = store ?? PreferencesMapSettings() {
-    if (vworldKey.trim().isNotEmpty) {
+    final proxy = vworldProxyUrl ?? defaultProxyUrl;
+    if (proxy.isNotEmpty) {
+      try {
+        value = value.withVWorldProxy(proxy);
+      } on FormatException {
+        error = '브이월드 서버 주소를 확인하지 못해 기본 지도를 사용해요.';
+      }
+    } else if (vworldKey.trim().isNotEmpty) {
       try {
         value = value.withVWorld(vworldKey);
       } on FormatException {
@@ -123,7 +161,23 @@ class AndroidMapConfiguration extends ChangeNotifier {
       }
     }
     defaults = value;
+    if (defaults.isVWorld || enforceVWorld) illustrated = false;
+    if (enforceVWorld && !value.isVWorld) error = '브이월드 연결 설정이 필요해요.';
   }
+  bool get canDisplayVWorld =>
+      value.isVWorld &&
+      (!enforceVWorld ||
+          !value.usesVWorldProxy ||
+          (defaults.usesVWorldProxy && value.tiles == defaults.tiles));
+  static String get defaultProxyUrl {
+    const configured = String.fromEnvironment('VWORLD_TILE_PROXY_URL');
+    return configured.isNotEmpty
+        ? configured
+        : kIsWeb
+        ? Uri.base.resolve('/api/vworld-tiles').toString()
+        : '';
+  }
+
   AndroidMapEndpoints value = const AndroidMapEndpoints();
   bool illustrated = true;
   String? error;
@@ -133,12 +187,8 @@ class AndroidMapConfiguration extends ChangeNotifier {
       if (raw != null) {
         final saved = jsonDecode(raw) as Map<String, dynamic>;
         value = AndroidMapEndpoints.fromJson(saved);
-        illustrated = saved['illustrated'] != false;
-        // Upgrade the previous stock basemap once; preserve routing and later
-        // explicit preferences. Never discard valid settings on write failure.
-        if (defaults.isVWorld &&
-            saved['basemapDefaultsVersion'] != 1 &&
-            value.tiles == const AndroidMapEndpoints().tiles) {
+        illustrated = !enforceVWorld && saved['illustrated'] != false;
+        if (enforceVWorld && !canDisplayVWorld) {
           value = AndroidMapEndpoints(
             tiles: defaults.tiles,
             attribution: defaults.attribution,
@@ -146,6 +196,25 @@ class AndroidMapConfiguration extends ChangeNotifier {
             search: value.search,
             routing: value.routing,
           );
+          if (!canDisplayVWorld) error = '브이월드 연결 설정이 필요해요.';
+          // Ignore other basemaps for rendering, preserve their stored settings.
+          notifyListeners();
+          return;
+        }
+        // Upgrade the previous stock basemap once; preserve routing and later
+        // explicit preferences. Never discard valid settings on write failure.
+        if (defaults.isVWorld &&
+            saved['basemapDefaultsVersion'] != 2 &&
+            (value.tiles == const AndroidMapEndpoints().tiles ||
+                value.isVWorld)) {
+          value = AndroidMapEndpoints(
+            tiles: defaults.tiles,
+            attribution: defaults.attribution,
+            attributionUrl: defaults.attributionUrl,
+            search: value.search,
+            routing: value.routing,
+          );
+          illustrated = false;
           try {
             await store.save(_encode(value));
           } catch (_) {
@@ -154,28 +223,35 @@ class AndroidMapConfiguration extends ChangeNotifier {
         }
       }
     } catch (_) {
-      error = '지도 설정을 읽지 못해 기본 서비스를 사용해요.';
+      if (enforceVWorld) value = defaults;
+      error = enforceVWorld
+          ? '브이월드 설정을 확인하지 못했어요. 재시도해 주세요.'
+          : '지도 설정을 읽지 못해 기본 서비스를 사용해요.';
     }
     notifyListeners();
   }
 
   String _encode(AndroidMapEndpoints next) => jsonEncode({
     ...next.toJson(),
-    'basemapDefaultsVersion': 1,
+    'basemapDefaultsVersion': 2,
     'illustrated': illustrated,
   });
 
   Future<void> save(AndroidMapEndpoints next, {bool? illustrated}) async {
+    if (enforceVWorld &&
+        (!next.isVWorld ||
+            (next.usesVWorldProxy && next.tiles != defaults.tiles)))
+      throw const FormatException('배경 지도는 브이월드만 사용할 수 있어요.');
     next.validate();
     await store.save(
       jsonEncode({
         ...next.toJson(),
-        'basemapDefaultsVersion': 1,
-        'illustrated': illustrated ?? this.illustrated,
+        'basemapDefaultsVersion': 2,
+        'illustrated': enforceVWorld ? false : illustrated ?? this.illustrated,
       }),
     );
     value = next;
-    this.illustrated = illustrated ?? this.illustrated;
+    this.illustrated = enforceVWorld ? false : illustrated ?? this.illustrated;
     error = null;
     notifyListeners();
   }

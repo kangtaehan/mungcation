@@ -8,6 +8,7 @@ import '../models/walk_data.dart';
 import '../services/android_map_configuration.dart';
 import '../services/dog_navigation.dart';
 import '../services/vworld_scene_driver.dart';
+import '../services/garden_scene_driver.dart';
 import '../services/vworld_scene_protocol.dart';
 import '../services/source_link.dart';
 import 'android_walk_map.dart' show PixelDogMarkerPainter, PixelPlaceMarker;
@@ -15,7 +16,7 @@ import 'map_explorer_layout.dart';
 import 'map_path_data.dart';
 import 'map_place_groups.dart';
 
-/// The official VWorld building engine. The same scene survives navigation start.
+/// Shared vector-map overlays. The legacy type name remains for saved callers.
 class VWorldSceneMap extends StatefulWidget {
   final AndroidMapEndpoints endpoints;
   final GeoSample? current;
@@ -74,12 +75,12 @@ class _VWorldSceneMapState extends State<VWorldSceneMap> {
 
   Future<void> initialize() async {
     final request = ++generation;
-    driver = widget.driverFactory?.call() ?? MobileVWorldSceneDriver();
+    driver = widget.driverFactory?.call() ?? GardenSceneDriver();
     timeout?.cancel();
     timeout = Timer(const Duration(seconds: 45), () => fail(request));
     var stage = 'document';
     try {
-      final document = await (widget.documentLoader ?? vworldSceneDocument)(
+      final document = await (widget.documentLoader ?? (_) async => '')(
         widget.endpoints,
       );
       if (!mounted || generation != request) return;

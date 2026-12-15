@@ -127,8 +127,8 @@ class PreferencesMapSettings implements MapSettingsStore {
 
 class AndroidMapConfiguration extends ChangeNotifier {
   static final instance = AndroidMapConfiguration(
-    enforceVWorld: kIsWeb,
-    preferGarden: !kIsWeb,
+    vworldProxyUrl: '',
+    preferGarden: true,
   );
   final MapSettingsStore store;
 
@@ -138,6 +138,7 @@ class AndroidMapConfiguration extends ChangeNotifier {
 
   /// User-approved mobile vector design. Existing service URLs and keys stay stored.
   final bool preferGarden;
+  final bool webPreview;
   late final AndroidMapEndpoints defaults;
   AndroidMapConfiguration({
     MapSettingsStore? store,
@@ -145,6 +146,7 @@ class AndroidMapConfiguration extends ChangeNotifier {
     String? vworldProxyUrl,
     this.enforceVWorld = false,
     this.preferGarden = false,
+    this.webPreview = false,
   }) : store = store ?? PreferencesMapSettings() {
     final proxy = vworldProxyUrl ?? defaultProxyUrl;
     if (proxy.isNotEmpty) {
@@ -160,6 +162,7 @@ class AndroidMapConfiguration extends ChangeNotifier {
         error = '브이월드 인증키 설정을 확인하지 못해 기본 지도를 사용해요.';
       }
     }
+    if (webPreview) value = value.withOpenStreetMap();
     defaults = value;
     if (defaults.isVWorld || enforceVWorld) illustrated = false;
     if (enforceVWorld && !value.isVWorld) error = '브이월드 연결 설정이 필요해요.';
@@ -188,6 +191,12 @@ class AndroidMapConfiguration extends ChangeNotifier {
         final saved = jsonDecode(raw) as Map<String, dynamic>;
         value = AndroidMapEndpoints.fromJson(saved);
         illustrated = !enforceVWorld && saved['illustrated'] != false;
+        if (webPreview) {
+          // Explicit preview provider, independent of saved mobile tile keys.
+          // Keep the stored configuration and its search/routing settings.
+          value = value.withOpenStreetMap();
+          illustrated = false;
+        }
         if (enforceVWorld && !canDisplayVWorld) {
           value = AndroidMapEndpoints(
             tiles: defaults.tiles,

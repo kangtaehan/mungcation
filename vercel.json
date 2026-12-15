@@ -18,7 +18,7 @@
       "continue": true
     },
     { "src": "/api/places", "headers": { "Cache-Control": "no-store" }, "continue": true },
-    { "src": "/api/vworld-tiles", "headers": { "Cache-Control": "no-store", "CDN-Cache-Control": "no-store", "Vercel-CDN-Cache-Control": "no-store" }, "continue": true },
+    { "src": "/api/vworld-tiles", "status": 410 },
     { "handle": "filesystem" },
     { "src": "/(?:assets|canvaskit|icons)/.*", "status": 404 },
     { "src": "/.*\\.(?:js|mjs|wasm|json|png|ico|map|woff2?|ttf|otf)$", "status": 404 },

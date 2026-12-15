@@ -15,7 +15,6 @@
 !tool/audit_web_bundle.py
 !api
 !api/places.mjs
-!api/vworld-tiles.mjs
 **/.env*
 **/app_keys.json
 **/key.properties

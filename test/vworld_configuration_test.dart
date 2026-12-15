@@ -5,6 +5,27 @@ import 'android_services_test.dart' show MemoryMapSettings;
 
 void main() {
   test(
+    'explicit web preview provider preserves saved services and keys',
+    () async {
+      final previous = const AndroidMapEndpoints(
+        routing: 'https://example.org/routed-foot',
+      ).withVWorld('test-key-12345');
+      final store = MemoryMapSettings()..raw = jsonEncode(previous.toJson());
+      final raw = store.raw;
+      final config = AndroidMapConfiguration(
+        store: store,
+        webPreview: true,
+        vworldProxyUrl: '',
+      );
+      await config.load();
+      expect(config.value.tiles, const AndroidMapEndpoints().tiles);
+      expect(config.value.routing, previous.routing);
+      expect(config.value.attribution, '© OpenStreetMap contributors');
+      expect(store.raw, raw);
+      config.dispose();
+    },
+  );
+  test(
     'legacy default maps migrate once to the deployed VWorld key, preserving routing',
     () async {
       final store = MemoryMapSettings()

@@ -11,11 +11,11 @@ from audit_vercel_upload import audit_manifest, expected_paths
 ROOT = Path(__file__).resolve().parents[1]
 
 class VercelReadinessTests(unittest.TestCase):
-    def test_vworld_live_tiles_disable_browser_and_cdn_cache(self):
+    def test_retired_vworld_api_is_explicitly_gone(self):
         config = json.loads((ROOT / 'vercel.json').read_text())
         route = next(r for r in config['routes'] if r.get('src') == '/api/vworld-tiles')
-        for header in ('Cache-Control', 'CDN-Cache-Control', 'Vercel-CDN-Cache-Control'):
-            self.assertEqual(route['headers'][header], 'no-store')
+        self.assertEqual(route['status'], 410)
+        self.assertFalse((ROOT / 'api/vworld-tiles.mjs').exists())
 
     def test_place_api_explicitly_disables_cache_before_filesystem_routing(self):
         routes = json.loads((ROOT / 'vercel.json').read_text())['routes']

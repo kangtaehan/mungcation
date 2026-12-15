@@ -62,7 +62,7 @@ class MungcationApp extends StatelessWidget {
                   child: Padding(
                     padding: EdgeInsets.all(8),
                     child: Text(
-                      '웹 체험 · 브라우저에만 저장돼요. 사진·파일·잠금 화면 기록은 모바일 앱에서 이용해 주세요.',
+                      '웹 체험 · 가든 2D·3D 지도 · 브라우저에만 저장돼요. 사진·파일·잠금 화면 기록은 모바일 앱에서 이용해 주세요.',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 12),
                     ),

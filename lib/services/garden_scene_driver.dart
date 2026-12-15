@@ -183,7 +183,17 @@ class GardenSceneDriver implements VWorldSceneDriver {
   @override
   Widget view() => _view ??= LayoutBuilder(
     builder: (context, box) {
-      _ratio = defaultTargetPlatform == TargetPlatform.android
+      if (kIsWeb) {
+        ml.MapLibreMap.webLibrarySource = ml.MapLibreJsSource.urls(
+          scriptUrl: Uri.base
+              .resolve('vendor/maplibre/maplibre-gl.mjs')
+              .toString(),
+          styleUrl: Uri.base
+              .resolve('vendor/maplibre/maplibre-gl.css')
+              .toString(),
+        );
+      }
+      _ratio = !kIsWeb && defaultTargetPlatform == TargetPlatform.android
           ? MediaQuery.devicePixelRatioOf(context)
           : 1;
       ml.MapLibreMap.useHybridComposition = true;

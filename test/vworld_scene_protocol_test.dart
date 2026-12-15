@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:mungcation/services/garden_map_style.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mungcation/models/walk_data.dart';
 import 'package:mungcation/services/android_map_configuration.dart';
@@ -100,20 +101,13 @@ void main() {
       expect(SceneProjection.parse('x' * 100001, 0), isNull);
     },
   );
-  testWidgets(
-    'SDK document uses official VWorld 3D and preserves attribution without arbitrary hosts',
-    (tester) async {
-      final html = await vworldSceneDocument(
-        const AndroidMapEndpoints().withVWorld('test-key-12345'),
-      );
-      expect(html, contains('https://map.vworld.kr/js/webglMapInit.js.do'));
-      expect(html, contains('facility_build'));
-      expect(html, contains('setLogoVisible(true)'));
-      expect(html, contains('Content-Security-Policy'));
-      expect(html, contains('requestRenderMode=false'));
-      expect(html, contains('viewer.destroy()'));
-      expect(html, isNot(contains('openfreemap')));
-      expect(html, isNot(contains('cesium.com/ion')));
-    },
-  );
+  test('garden vector sources require no vendor SDK or credential', () {
+    final style = gardenMapStyle();
+    expect(
+      style['sources']['openmaptiles']['url'],
+      'https://tiles.openfreemap.org/backup_planet',
+    );
+    expect(jsonEncode(style), isNot(contains('vworld')));
+    expect(jsonEncode(style), isNot(contains('apiKey')));
+  });
 }
